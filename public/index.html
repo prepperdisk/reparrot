@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reparrot — find any manual</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-inner">
+    <a href="#/" class="brand"><span class="logo" aria-hidden="true">◆</span> Reparrot</a>
+    <form class="search" id="searchForm" role="search" autocomplete="off">
+      <input id="q" type="search" placeholder="Search a product — e.g. 2018 Camry, Tacoma, RAV4" aria-label="Search products">
+      <ul id="suggest" class="suggest" role="listbox" hidden></ul>
+    </form>
+  </div>
+</header>
+<main class="wrap" id="app" aria-live="polite"></main>
+<footer class="wrap foot">
+  Vehicle model data from <a href="https://vpic.nhtsa.dot.gov/api/" target="_blank" rel="noopener">NHTSA vPIC</a>.
+  Manuals and videos are linked to their publishers; trademarks belong to their owners.
+</footer>
+<script src="/app.js"></script>
+</body>
+</html>

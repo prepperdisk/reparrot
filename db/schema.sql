@@ -1,0 +1,131 @@
+-- Reparrot: product manual & video directory
+-- Hierarchy: category (tree) -> manufacturer -> product_model -> product_variant (year/trim/etc.) -> resources
+
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+CREATE EXTENSION IF NOT EXISTS unaccent;
+
+-- Categories form a tree, e.g. Automobiles > Cars, Household Appliances > Refrigerators
+CREATE TABLE IF NOT EXISTS category (
+    id          serial PRIMARY KEY,
+    parent_id   int REFERENCES category(id) ON DELETE CASCADE,
+    slug        text NOT NULL UNIQUE,
+    name        text NOT NULL,
+    sort_order  int  NOT NULL DEFAULT 0
+);
+
+-- Manufacturers (brands). One manufacturer can span many categories.
+CREATE TABLE IF NOT EXISTS manufacturer (
+    id          serial PRIMARY KEY,
+    slug        text NOT NULL UNIQUE,
+    name        text NOT NULL,
+    website     text,
+    external_ids jsonb NOT NULL DEFAULT '{}'   -- e.g. {"nhtsa_make_id": 448}
+);
+
+-- A model line, e.g. Toyota Camry, Generac GP3500, Whirlpool WRF555SDFZ
+CREATE TABLE IF NOT EXISTS product_model (
+    id              serial PRIMARY KEY,
+    manufacturer_id int  NOT NULL REFERENCES manufacturer(id) ON DELETE CASCADE,
+    category_id     int  NOT NULL REFERENCES category(id),
+    slug            text NOT NULL,
+    name            text NOT NULL,
+    external_ids    jsonb NOT NULL DEFAULT '{}',
+    UNIQUE (manufacturer_id, slug)
+);
+
+-- A specific variant: for vehicles a model year; for appliances a revision/sub-model.
+-- year is nullable so appliances without model years still fit.
+CREATE TABLE IF NOT EXISTS product_variant (
+    id          serial PRIMARY KEY,
+    model_id    int  NOT NULL REFERENCES product_model(id) ON DELETE CASCADE,
+    year        smallint,
+    variant     text NOT NULL DEFAULT '',     -- trim / sub-model / part number suffix
+    attributes  jsonb NOT NULL DEFAULT '{}',  -- free-form specs (engine, fuel, wattage...)
+    UNIQUE (model_id, year, variant)
+);
+
+-- Manuals, videos and other help resources.
+-- Attach to a variant (most specific) or to a whole model (applies to all variants).
+DO $$ BEGIN
+CREATE TYPE resource_type AS ENUM (
+    'owners_manual', 'service_manual', 'quick_start', 'parts_catalog',
+    'warranty', 'wiring_diagram', 'video', 'other'
+);
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+-- How trustworthy/direct the link is
+DO $$ BEGIN
+CREATE TYPE link_kind AS ENUM (
+    'direct',      -- links straight to the PDF/video
+    'portal',      -- official manufacturer page where the doc can be found
+    'search'       -- a search URL (e.g. YouTube results), a starting point only
+);
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+CREATE TABLE IF NOT EXISTS resource (
+    id            serial PRIMARY KEY,
+    model_id      int REFERENCES product_model(id)   ON DELETE CASCADE,
+    variant_id    int REFERENCES product_variant(id) ON DELETE CASCADE,
+    type          resource_type NOT NULL,
+    link_kind     link_kind NOT NULL DEFAULT 'direct',
+    title         text NOT NULL,
+    url           text NOT NULL,
+    language      text NOT NULL DEFAULT 'en',
+    is_official   boolean NOT NULL DEFAULT false,
+    source        text,                       -- where we learned of it
+    last_checked  timestamptz,
+    http_status   smallint,
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    CHECK (model_id IS NOT NULL OR variant_id IS NOT NULL),
+    UNIQUE NULLS NOT DISTINCT (model_id, variant_id, url)
+);
+
+CREATE INDEX IF NOT EXISTS resource_variant_idx ON resource(variant_id);
+CREATE INDEX IF NOT EXISTS resource_model_idx   ON resource(model_id);
+CREATE INDEX IF NOT EXISTS model_category_idx   ON product_model(category_id);
+CREATE INDEX IF NOT EXISTS variant_model_idx    ON product_variant(model_id);
+
+-- Search: one row per model with a denormalized text blob, trigram-indexed for fuzzy match
+CREATE OR REPLACE VIEW model_search AS
+SELECT pm.id            AS model_id,
+       pm.slug          AS model_slug,
+       pm.name          AS model_name,
+       m.slug           AS manufacturer_slug,
+       m.name           AS manufacturer_name,
+       c.slug           AS category_slug,
+       c.name           AS category_name,
+       min(v.year)      AS min_year,
+       max(v.year)      AS max_year,
+       lower(m.name || ' ' || pm.name || ' ' || c.name) AS search_text
+FROM product_model pm
+JOIN manufacturer m ON m.id = pm.manufacturer_id
+JOIN category c     ON c.id = pm.category_id
+LEFT JOIN product_variant v ON v.model_id = pm.id
+GROUP BY pm.id, m.id, c.id;
+
+CREATE INDEX IF NOT EXISTS product_model_name_trgm ON product_model USING gin (lower(name) gin_trgm_ops);
+CREATE INDEX IF NOT EXISTS manufacturer_name_trgm  ON manufacturer  USING gin (lower(name) gin_trgm_ops);
+
+-- Base categories
+INSERT INTO category (slug, name, parent_id, sort_order) VALUES
+  ('automobiles', 'Automobiles', NULL, 1),
+  ('generators', 'Generators', NULL, 2),
+  ('household-appliances', 'Household Appliances', NULL, 3)
+ON CONFLICT (slug) DO NOTHING;
+
+INSERT INTO category (slug, name, parent_id, sort_order)
+SELECT s.slug, s.name, p.id, s.ord
+FROM (VALUES
+  ('cars', 'Cars', 'automobiles', 1),
+  ('trucks', 'Trucks', 'automobiles', 2),
+  ('suvs-vans', 'SUVs & Vans', 'automobiles', 3),
+  ('portable-generators', 'Portable Generators', 'generators', 1),
+  ('standby-generators', 'Standby Generators', 'generators', 2),
+  ('inverter-generators', 'Inverter Generators', 'generators', 3),
+  ('refrigerators', 'Refrigerators', 'household-appliances', 1),
+  ('washers-dryers', 'Washers & Dryers', 'household-appliances', 2),
+  ('dishwashers', 'Dishwashers', 'household-appliances', 3),
+  ('ranges-ovens', 'Ranges & Ovens', 'household-appliances', 4),
+  ('microwaves', 'Microwaves', 'household-appliances', 5)
+) AS s(slug, name, parent_slug, ord)
+JOIN category p ON p.slug = s.parent_slug
+ON CONFLICT (slug) DO NOTHING;
