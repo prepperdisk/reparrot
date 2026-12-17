@@ -17,21 +17,43 @@ const crumbs = (items) => `<nav class="crumbs" aria-label="Breadcrumb">${items.m
 ).join("")}</nav>`;
 
 const TYPE_LABEL = {
-  owners_manual: "Owner's manual", service_manual: "Service manual", quick_start: "Quick start",
+  owners_manual: "Owner's manual", service_manual: "Service manual", navigation_manual: "Navigation & multimedia",
+  quick_start: "Quick reference",
   parts_catalog: "Parts catalog", warranty: "Warranty", wiring_diagram: "Wiring diagram", video: "Video", other: "Other",
 };
-const TYPE_ICON = { video: "▶", owners_manual: "📘", service_manual: "🔧", warranty: "🛡", parts_catalog: "⚙" };
+const TYPE_ICON = { video: "▶", owners_manual: "📘", service_manual: "🔧", warranty: "🛡", parts_catalog: "⚙",
+  navigation_manual: "🧭", quick_start: "⚡" };
+const TYPE_ORDER = ["owners_manual", "quick_start", "navigation_manual", "service_manual", "warranty",
+  "wiring_diagram", "parts_catalog", "video", "other"];
+const TYPE_HEADING = { owners_manual: "Owner's manuals", quick_start: "Quick reference guides",
+  navigation_manual: "Navigation & multimedia manuals", service_manual: "Service manuals",
+  warranty: "Warranty & maintenance", wiring_diagram: "Wiring diagrams", parts_catalog: "Parts catalogs",
+  video: "Videos", other: "Other documents" };
 const KIND_LABEL = { direct: "Direct link", portal: "Manufacturer site", search: "Search results" };
 
 function resourceItem(r) {
   return `<a class="item" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">
     <span class="ico" aria-hidden="true">${TYPE_ICON[r.type] || "📄"}</span>
     <span><div class="t">${esc(r.title)}</div>
-      <div class="m"><span>${TYPE_LABEL[r.type] || r.type}</span>
-        <span class="tag ${r.link_kind === "search" ? "search" : ""}">${KIND_LABEL[r.link_kind]}</span>
+      <div class="m">${r.file_format ? `<span class="tag fmt">${esc(r.file_format)}</span>` : ""}
+        ${r.link_kind !== "direct" ? `<span class="tag ${r.link_kind === "search" ? "search" : ""}">${KIND_LABEL[r.link_kind]}</span>` : ""}
         ${r.is_official ? '<span class="tag">Official</span>' : ""}
+        ${r.external_id ? `<span>${esc(r.external_id)}</span>` : ""}
         ${r.source ? `<span>${esc(r.source)}</span>` : ""}</div></span>
     <span class="ext" aria-hidden="true">↗</span></a>`;
+}
+
+function groupedResources(list, year) {
+  const docs = list.filter((r) => r.type !== "video");
+  const vids = list.filter((r) => r.type === "video");
+  if (!docs.length && !vids.length)
+    return `<h2>Manuals</h2><p class="empty">No manuals published${year ? ` for ${year}` : ""} yet. Try a neighboring year.</p>`;
+  let html = docs.length ? "" : `<h2>Manuals</h2><p class="empty">No manuals published${year ? ` for ${year}` : ""} yet. Try a neighboring year.</p>`;
+  for (const t of TYPE_ORDER) {
+    const g = list.filter((r) => r.type === t);
+    if (g.length) html += `<h2>${TYPE_HEADING[t]} <span class="count">${g.length}</span></h2><div class="res">${g.map(resourceItem).join("")}</div>`;
+  }
+  return html;
 }
 
 function modelGrid(models, { showMake = true } = {}) {
@@ -94,8 +116,7 @@ async function productView(mfr, model, year) {
     <h1>${esc(label)}</h1><p class="sub">${esc(m.category_name)} · ${m.variants.length} model years (${esc(years(m))})</p>
     ${m.variants.length > 1 ? `<h2>Model year</h2><div class="years">${m.variants.map((x) =>
       `<a class="chip ${x.id === v.id ? "on" : ""}" href="${modelHref(m, x.year)}">${x.year ?? esc(x.variant)}</a>`).join("")}</div>` : ""}
-    <h2>Manuals &amp; videos${v?.year ? ` for ${v.year}` : ""}</h2>
-    <div class="res">${(v?.resources || []).map(resourceItem).join("") || '<p class="empty">No year-specific resources yet.</p>'}</div>
+    ${groupedResources(v?.resources || [], v?.year)}
     ${m.resources.length ? `<h2>For all ${esc(m.model_name)} years</h2><div class="res">${m.resources.map(resourceItem).join("")}</div>` : ""}`;
 }
 

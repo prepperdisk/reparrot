@@ -74,13 +74,13 @@ def model(mfr, model):
           (mfr, model), one=True)
     if not m:
         abort(404)
-    res_cols = "id, type, link_kind, title, url, is_official, source, language"
+    res_cols = "id, type, link_kind, title, url, is_official, source, language, external_id, file_format"
     m["resources"] = q(f"SELECT {res_cols} FROM resource WHERE model_id = %s ORDER BY type, title",
                        (m["model_id"],))
     variants = q("SELECT id, year, variant, attributes FROM product_variant WHERE model_id = %s "
                  "ORDER BY year DESC NULLS LAST, variant", (m["model_id"],))
     res = q(f"""SELECT variant_id, {res_cols} FROM resource
-                WHERE variant_id = ANY(%s) ORDER BY type, title""", ([v["id"] for v in variants],))
+                WHERE variant_id = ANY(%s) ORDER BY type, title DESC""", ([v["id"] for v in variants],))
     for v in variants:
         v["resources"] = [r for r in res if r["variant_id"] == v["id"]]
     m["variants"] = variants

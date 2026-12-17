@@ -129,3 +129,8 @@ FROM (VALUES
 ) AS s(slug, name, parent_slug, ord)
 JOIN category p ON p.slug = s.parent_slug
 ON CONFLICT (slug) DO NOTHING;
+
+-- v2: direct-PDF support
+ALTER TYPE resource_type ADD VALUE IF NOT EXISTS 'navigation_manual' AFTER 'service_manual';
+ALTER TABLE resource ADD COLUMN IF NOT EXISTS external_id text;   -- publisher's document id, e.g. Toyota pubNumber OM06158U
+ALTER TABLE resource ADD COLUMN IF NOT EXISTS file_format text;   -- PDF, MP4, ...

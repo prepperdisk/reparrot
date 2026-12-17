@@ -78,6 +78,7 @@ h2 { font-size: 18px; margin: 28px 0 12px; }
 .item .t { font-weight: 600; }
 .item .m { font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
 .tag { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.tag.fmt { background: var(--ink); color: var(--bg); font-weight: 600; letter-spacing: .02em; }
 .tag.search { background: var(--warn-soft); color: var(--warn); }
 .ext { margin-left: auto; color: var(--muted); }
 
