@@ -120,7 +120,7 @@ def config():
 
 
 VIDEO_COLS = """r.id, r.title, r.url, r.external_id, r.topic, r.description, r.author, r.license,
-                r.duration_seconds, r.published_on, r.thumbnail_url, r.brands,
+                r.duration_seconds, r.published_on, r.thumbnail_url, r.brands, r.language,
                 c.slug AS category_slug, c.name AS category_name"""
 
 

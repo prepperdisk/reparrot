@@ -120,6 +120,7 @@ h3.topic { font-size: 15px; margin: 18px 0 10px; color: var(--muted); text-trans
 .vd { font-size: 14px; }
 .vtags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 6px; }
 .tag.brand { background: var(--line); color: var(--ink); }
+.tag.lang { background: var(--warn-soft); color: var(--warn); }
 .tag.lic { background: transparent; border: 1px solid var(--line); color: var(--muted); }
 .chips.topics .chip { font-size: 13px; }
 .note { color: var(--muted); font-size: 13px; margin-top: 24px; }

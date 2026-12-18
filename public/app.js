@@ -67,6 +67,9 @@ function groupedResources(list, year) {
 // ---------- Videos ----------
 const fmtDur = (s) => s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "";
 const LICENSE_NAME = { "CC BY": "Creative Commons Attribution" };
+const langName = (code) => {
+  try { return new Intl.DisplayNames(["en"], { type: "language" }).of(code); } catch { return code; }
+};
 
 function videoCard(v, { showAppliance = false } = {}) {
   const lic = v.license ? `<span class="tag lic" title="${esc(LICENSE_NAME[v.license] || v.license)} — by ${esc(v.author)}">${esc(v.license)}</span>` : "";
@@ -77,7 +80,7 @@ function videoCard(v, { showAppliance = false } = {}) {
       <span class="vt">${esc(v.title)}</span>
       <span class="vm">${esc(v.author)}${v.published_on ? ` · ${v.published_on.slice(0, 4)}` : ""}</span>
       ${v.description ? `<span class="vd">${esc(v.description)}</span>` : ""}
-      <span class="vtags">${showAppliance ? `<span class="tag">${esc(v.category_name)}</span>` : ""}${(v.brands || []).map((b) => `<span class="tag brand">${esc(b)}</span>`).join("")}${lic}</span>
+      <span class="vtags">${showAppliance ? `<span class="tag">${esc(v.category_name)}</span>` : ""}${v.language && !["en", "und"].includes(v.language) ? `<span class="tag lang">${esc(langName(v.language))} audio</span>` : ""}${(v.brands || []).map((b) => `<span class="tag brand">${esc(b)}</span>`).join("")}${lic}</span>
     </span></a>`;
 }
 

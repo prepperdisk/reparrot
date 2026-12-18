@@ -1,7 +1,7 @@
 """Import category-level how-to videos from a curated CSV (default: db/seed/cc_repair_videos.csv).
 
 CSV columns: category (slug), topic, title, channel, url, video_id, duration_seconds, published,
-license, brands (";"-separated), description. Row order is display order within each category.
+license, language (ISO code, blank = unknown), brands (";"-separated), description. Row order is display order within each category.
 
 Re-running is safe: rows are upserted by URL, and category videos from this source that are no
 longer in the CSV are removed.
@@ -38,17 +38,17 @@ def main() -> None:
             cur.execute(
                 """INSERT INTO resource (category_id, type, link_kind, title, url, is_official, source,
                                          external_id, file_format, topic, sort_order, description, author,
-                                         license, duration_seconds, published_on, thumbnail_url, brands)
+                                         license, duration_seconds, published_on, thumbnail_url, brands, language)
                    VALUES (%(cat)s, 'video', 'direct', %(title)s, %(url)s, false, %(source)s, %(vid)s,
                            'YouTube', %(topic)s, %(order)s, %(desc)s, %(author)s, %(license)s,
-                           %(secs)s, %(pub)s, %(thumb)s, %(brands)s)
+                           %(secs)s, %(pub)s, %(thumb)s, %(brands)s, %(lang)s)
                    ON CONFLICT (model_id, variant_id, url) DO UPDATE SET
                      category_id = EXCLUDED.category_id, title = EXCLUDED.title, topic = EXCLUDED.topic,
                      sort_order = EXCLUDED.sort_order, description = EXCLUDED.description,
                      author = EXCLUDED.author, license = EXCLUDED.license,
                      duration_seconds = EXCLUDED.duration_seconds, published_on = EXCLUDED.published_on,
                      thumbnail_url = EXCLUDED.thumbnail_url, brands = EXCLUDED.brands,
-                     external_id = EXCLUDED.external_id""",
+                     external_id = EXCLUDED.external_id, language = EXCLUDED.language""",
                 dict(cat=cats[r["category"]], title=r["title"].strip(), url=r["url"].strip(), source=SOURCE,
                      vid=vid or None, topic=r["topic"].strip() or "Other", order=i,
                      desc=r.get("description", "").strip() or None, author=r["channel"].strip(),
@@ -56,7 +56,8 @@ def main() -> None:
                      secs=int(r["duration_seconds"]) if r.get("duration_seconds") else None,
                      pub=r.get("published") or None,
                      thumb=f"https://i.ytimg.com/vi/{vid}/mqdefault.jpg" if vid else None,
-                     brands=[b.strip() for b in r.get("brands", "").split(";") if b.strip()]))
+                     brands=[b.strip() for b in r.get("brands", "").split(";") if b.strip()],
+                     lang=(r.get("language") or "").strip() or "und"))
             urls.append(r["url"].strip())
 
         cur.execute("""DELETE FROM resource WHERE category_id IS NOT NULL AND type = 'video'

@@ -48,6 +48,7 @@ Category-level repair videos (e.g. "dishwasher won't drain") live in
 | `topic` | The problem it solves; videos are grouped by this on the site (e.g. `Won't drain`) |
 | `title`, `channel`, `url`, `video_id` | Exactly as on YouTube; title + channel + license are what CC BY attribution requires |
 | `duration_seconds`, `published`, `license`, `brands` (`;`-separated), `description` | |
+| `language` | Original spoken language (ISO code, e.g. `es`); blank = unknown. Non-English videos get a tag on the site |
 
 Edit the CSV, then `.venv/bin/python scripts/import_videos.py`. Rows are upserted by URL and videos removed
 from the CSV are removed from the site. All current videos were verified on YouTube as
