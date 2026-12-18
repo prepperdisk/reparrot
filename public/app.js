@@ -7,7 +7,11 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const api = async (path) => {
   const r = await fetch(path);
-  if (!r.ok) throw new Error(r.status === 404 ? "Not found" : `Request failed (${r.status})`);
+  if (!r.ok) {
+    let detail = "";
+    try { detail = (await r.json()).error || ""; } catch {}
+    throw new Error(r.status === 404 ? "Not found" : detail || `Request failed (${r.status})`);
+  }
   return r.json();
 };
 const years = (m) => m.min_year ? (m.min_year === m.max_year ? m.min_year : `${m.min_year}–${m.max_year}`) : "";

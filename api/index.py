@@ -1,5 +1,6 @@
 """Reparrot API. Runs locally (python api/index.py) and on Vercel's Python runtime (exports `app`)."""
 import html
+import logging
 import os
 import re
 import sys
@@ -7,7 +8,9 @@ from pathlib import Path
 
 import psycopg
 from flask import Flask, abort, jsonify, redirect, request, send_file, send_from_directory
+from psycopg.conninfo import conninfo_to_dict
 from psycopg.rows import dict_row
+from werkzeug.exceptions import HTTPException
 
 sys.path.insert(0, os.path.dirname(__file__))
 import _config  # noqa: E402
@@ -19,6 +22,59 @@ STORE = ManualStore(CONFIG.storage_dir, CONFIG.max_file_bytes, CONFIG.download_t
     if CONFIG.device else None
 
 app = Flask(__name__, static_folder=None)
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("reparrot")
+
+
+def _db_host() -> str:
+    try:
+        info = conninfo_to_dict(CONFIG.database_url)
+        return f"{info.get('host', '?')}:{info.get('port', '5432')}/{info.get('dbname', '?')}"
+    except Exception:  # noqa: BLE001
+        return "unparseable DATABASE_URL"
+
+
+log.info("Reparrot starting: mode=%s database=%s (DATABASE_URL %s)", CONFIG.mode, _db_host(),
+         "set" if os.environ.get("DATABASE_URL") else "NOT set; using config.toml")
+
+
+def _startup_db_check() -> None:
+    """Log whether the database is reachable and seeded, so a bad deploy shows up in the logs at boot."""
+    try:
+        with psycopg.connect(CONFIG.database_url, connect_timeout=5) as conn:
+            models, resources = conn.execute(
+                "SELECT (SELECT count(*) FROM product_model), (SELECT count(*) FROM resource)").fetchone()
+    except psycopg.OperationalError as e:
+        log.error("Database check FAILED: can't connect to %s. Check DATABASE_URL. (%s)",
+                  _db_host(), str(e).strip().splitlines()[0])
+    except psycopg.errors.UndefinedTable:
+        log.error("Database check FAILED: %s has no tables. Run db/schema.sql against it.", _db_host())
+    except Exception:  # noqa: BLE001 - never block startup on the check itself
+        log.exception("Database check FAILED with an unexpected error")
+    else:
+        if models:
+            log.info("Database check OK: %d models, %d resources", models, resources)
+        else:
+            log.warning("Database check: connected, but no products. Run scripts/seed_toyota.py.")
+
+
+_startup_db_check()
+
+
+@app.errorhandler(Exception)
+def handle_error(e):
+    """Log every unexpected error with its traceback; give the browser a readable reason."""
+    if isinstance(e, HTTPException):
+        return e
+    log.exception("Error handling %s %s", request.method, request.path)
+    if isinstance(e, psycopg.OperationalError):
+        msg, status = f"Can't connect to the database ({_db_host()}). Check DATABASE_URL.", 503
+    elif isinstance(e, (psycopg.errors.UndefinedTable, psycopg.errors.UndefinedObject)):
+        msg, status = "The database is missing its tables. Run db/schema.sql against it.", 500
+    else:
+        msg, status = "Internal error; see the server logs.", 500
+    return jsonify({"error": msg}), status
 
 
 def q(sql: str, params=(), one=False):
@@ -41,6 +97,16 @@ def present(resources: list[dict]) -> list[dict]:
             r["stored"] = STORE.has(r["url"])
             r["url"] = f"/files/{r['id']}"
     return resources
+
+
+@app.get("/api/health")
+def health():
+    """Quick check that the database is reachable and seeded."""
+    counts = q("""SELECT (SELECT count(*) FROM product_model) AS models,
+                         (SELECT count(*) FROM resource) AS resources""", one=True)
+    return jsonify({"status": "ok", "mode": CONFIG.mode, "database": _db_host(), **counts,
+                    **({"warning": "Database has no products; run scripts/seed_toyota.py"}
+                       if not counts["models"] else {})})
 
 
 @app.get("/api/config")
