@@ -29,6 +29,7 @@ const TYPE_HEADING = { owners_manual: "Owner's manuals", quick_start: "Quick ref
   navigation_manual: "Navigation & multimedia manuals", service_manual: "Service manuals",
   warranty: "Warranty & maintenance", wiring_diagram: "Wiring diagrams", parts_catalog: "Parts catalogs",
   video: "Videos", other: "Other documents" };
+let CONFIG = { mode: "online" };
 const KIND_LABEL = { direct: "Direct link", portal: "Manufacturer site", search: "Search results" };
 
 function resourceItem(r) {
@@ -36,6 +37,9 @@ function resourceItem(r) {
     <span class="ico" aria-hidden="true">${TYPE_ICON[r.type] || "📄"}</span>
     <span><div class="t">${esc(r.title)}</div>
       <div class="m">${r.file_format ? `<span class="tag fmt">${esc(r.file_format)}</span>` : ""}
+        ${CONFIG.mode === "device" && r.link_kind === "direct" ? (r.stored
+          ? '<span class="tag stored">On this device</span>'
+          : `<span class="tag search">${CONFIG.fetch_missing ? "Downloads on first open" : "Not on this device"}</span>`) : ""}
         ${r.link_kind !== "direct" ? `<span class="tag ${r.link_kind === "search" ? "search" : ""}">${KIND_LABEL[r.link_kind]}</span>` : ""}
         ${r.is_official ? '<span class="tag">Official</span>' : ""}
         ${r.external_id ? `<span>${esc(r.external_id)}</span>` : ""}
@@ -152,7 +156,10 @@ async function route() {
   window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", route);
-route();
+api("/api/config").then((c) => {
+  CONFIG = c;
+  if (c.mode === "device") document.getElementById("modeBadge").hidden = false;
+}).catch(() => {}).finally(route);
 
 // ---------- Typeahead ----------
 let timer, active = -1, lastItems = [];

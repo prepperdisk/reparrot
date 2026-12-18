@@ -1,22 +1,51 @@
 """Reparrot API. Runs locally (python api/index.py) and on Vercel's Python runtime (exports `app`)."""
+import html
 import os
 import re
+import sys
 from pathlib import Path
 
 import psycopg
-from flask import Flask, abort, jsonify, request, send_from_directory
+from flask import Flask, abort, jsonify, redirect, request, send_file, send_from_directory
 from psycopg.rows import dict_row
 
+sys.path.insert(0, os.path.dirname(__file__))
+import _config  # noqa: E402
+from _storage import FetchError, ManualStore  # noqa: E402
+
 PUBLIC = Path(__file__).resolve().parent.parent / "public"
-DSN = os.environ.get("DATABASE_URL", "postgresql://localhost/reparrot")
+CONFIG = _config.load()
+STORE = ManualStore(CONFIG.storage_dir, CONFIG.max_file_bytes, CONFIG.download_timeout_s) \
+    if CONFIG.device else None
 
 app = Flask(__name__, static_folder=None)
 
 
 def q(sql: str, params=(), one=False):
-    with psycopg.connect(DSN, row_factory=dict_row) as conn:
+    with psycopg.connect(CONFIG.database_url, row_factory=dict_row) as conn:
         rows = conn.execute(sql, params).fetchall()
     return (rows[0] if rows else None) if one else rows
+
+
+def present(resources: list[dict]) -> list[dict]:
+    """Shape resource links for the configured mode.
+
+    online: links go straight to the publisher.
+    device: direct downloads go through /files/<id>, which serves the stored copy (fetching it
+            first if needed); `stored` says whether it's already on the device.
+    """
+    for r in resources:
+        r["stored"] = False
+        if CONFIG.device and r["link_kind"] == "direct":
+            r["source_url"] = r["url"]
+            r["stored"] = STORE.has(r["url"])
+            r["url"] = f"/files/{r['id']}"
+    return resources
+
+
+@app.get("/api/config")
+def config():
+    return jsonify({"mode": CONFIG.mode, "fetch_missing": CONFIG.fetch_missing if CONFIG.device else None})
 
 
 @app.get("/api/categories")
@@ -75,12 +104,13 @@ def model(mfr, model):
     if not m:
         abort(404)
     res_cols = "id, type, link_kind, title, url, is_official, source, language, external_id, file_format"
-    m["resources"] = q(f"SELECT {res_cols} FROM resource WHERE model_id = %s ORDER BY type, title",
-                       (m["model_id"],))
+    m["resources"] = present(q(f"SELECT {res_cols} FROM resource WHERE model_id = %s ORDER BY type, title",
+                               (m["model_id"],)))
     variants = q("SELECT id, year, variant, attributes FROM product_variant WHERE model_id = %s "
                  "ORDER BY year DESC NULLS LAST, variant", (m["model_id"],))
     res = q(f"""SELECT variant_id, {res_cols} FROM resource
                 WHERE variant_id = ANY(%s) ORDER BY type, title DESC""", ([v["id"] for v in variants],))
+    present(res)
     for v in variants:
         v["resources"] = [r for r in res if r["variant_id"] == v["id"]]
     m["variants"] = variants
@@ -122,11 +152,43 @@ def search():
     return jsonify({"query": text, "year": year, "results": rows})
 
 
+def _file_error(title: str, detail: str, status: int):
+    page = f"""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{html.escape(title)}</title><link rel="stylesheet" href="/styles.css">
+<main class="wrap"><h1>{html.escape(title)}</h1><p class="sub">{html.escape(detail)}</p>
+<p><a href="javascript:history.back()">Go back</a></p></main>"""
+    return page, status, {"Content-Type": "text/html; charset=utf-8"}
+
+
+@app.get("/files/<int:rid>")
+def file(rid):
+    """Serve a manual. Only URLs already in the database are ever fetched."""
+    r = q("SELECT url, title, link_kind FROM resource WHERE id = %s", (rid,), one=True)
+    if not r:
+        abort(404)
+    if not CONFIG.device or r["link_kind"] != "direct":
+        return redirect(r["url"])
+    path = STORE.path_for(r["url"])
+    if not path.is_file():
+        if not CONFIG.fetch_missing:
+            return _file_error("Not stored on this device",
+                               f"“{r['title']}” hasn't been downloaded to this device.", 404)
+        try:
+            path = STORE.fetch(r["url"])
+        except FetchError as e:
+            return _file_error("Manual not available offline yet",
+                               f"“{r['title']}” isn't stored on this device, and downloading it failed "
+                               f"({e}). Connect to the internet and try again.", 503)
+    name = Path(r["url"].split("?")[0]).name or f"manual-{rid}.pdf"
+    return send_file(path, mimetype="application/pdf" if path.suffix == ".pdf" else None,
+                     download_name=name, as_attachment=False, conditional=True, max_age=86400)
+
+
 # Static frontend (Vercel serves /public itself; this is for local dev)
 @app.get("/")
 @app.get("/<path:p>")
 def static_files(p="index.html"):
-    if p.startswith("api/"):
+    if p.startswith(("api/", "files/")):
         abort(404)
     if not (PUBLIC / p).is_file():
         p = "index.html"

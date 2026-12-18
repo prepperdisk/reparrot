@@ -1,0 +1,18 @@
+# Reparrot configuration.
+# Every setting can be overridden by an environment variable (shown in brackets).
+
+# "online"  - hosted site: manual links point straight at the publisher's PDF.
+# "device"  - on-device (Prepper Disk): manuals are served from local storage; a manual that
+#             isn't stored yet is downloaded on first open (when there's a connection) and kept.
+mode = "online"                                  # [REPARROT_MODE]
+
+[database]
+url = "postgresql://localhost/reparrot"          # [DATABASE_URL]
+
+[device]
+# Where downloaded manuals are kept. Relative paths are relative to this file.
+storage_dir = "data/manuals"                     # [REPARROT_STORAGE_DIR]
+# Download manuals that aren't stored yet when someone opens them. Set false for a strictly offline disk.
+fetch_missing = true                             # [REPARROT_FETCH_MISSING]
+max_file_mb = 250
+download_timeout_s = 180

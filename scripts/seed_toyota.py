@@ -1,7 +1,7 @@
 """Seed Toyota models/years from NHTSA vPIC and attach direct PDF manuals from Toyota's owners site.
 
 Usage:
-  DATABASE_URL=postgresql://localhost/reparrot python scripts/seed_toyota.py [--from 2000] [--to 2027] [--check 40]
+  python scripts/seed_toyota.py   # database from config.toml or DATABASE_URL [--from 2000] [--to 2027] [--check 40]
 
 Sources
   * Models & model years: NHTSA vPIC (vpic.nhtsa.dot.gov) GetModelsForMakeYear
@@ -22,6 +22,9 @@ import urllib.parse
 import psycopg
 import requests
 from psycopg.types.json import Jsonb
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "api"))
+import _config  # noqa: E402
 
 VPIC = "https://vpic.nhtsa.dot.gov/api/vehicles/GetModelsForMakeYear/make/{make}/modelyear/{year}/vehicletype/{vtype}?format=json"
 TOYOTA_DOCS = "https://www.toyota.com/service/tcom/cs/manuals/downloads/{model}/{year}"
@@ -162,7 +165,7 @@ def main() -> None:
                 print(f"  toyota docs: {i}/{len(pairs)}", file=sys.stderr)
 
     # 3) Write
-    dsn = os.environ.get("DATABASE_URL", "postgresql://localhost/reparrot")
+    dsn = _config.load().database_url
     with psycopg.connect(dsn) as conn, conn.cursor() as cur:
         cur.execute("SELECT slug, id FROM category")
         cats = dict(cur.fetchall())
