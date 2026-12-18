@@ -122,10 +122,12 @@ FROM (VALUES
   ('standby-generators', 'Standby Generators', 'generators', 2),
   ('inverter-generators', 'Inverter Generators', 'generators', 3),
   ('refrigerators', 'Refrigerators', 'household-appliances', 1),
-  ('washers-dryers', 'Washers & Dryers', 'household-appliances', 2),
-  ('dishwashers', 'Dishwashers', 'household-appliances', 3),
-  ('ranges-ovens', 'Ranges & Ovens', 'household-appliances', 4),
-  ('microwaves', 'Microwaves', 'household-appliances', 5)
+  ('washers', 'Washers', 'household-appliances', 2),
+  ('dryers', 'Dryers', 'household-appliances', 3),
+  ('dishwashers', 'Dishwashers', 'household-appliances', 4),
+  ('ranges-ovens', 'Ranges & Ovens', 'household-appliances', 5),
+  ('microwaves', 'Microwaves', 'household-appliances', 6),
+  ('vacuums', 'Vacuums', 'household-appliances', 7)
 ) AS s(slug, name, parent_slug, ord)
 JOIN category p ON p.slug = s.parent_slug
 ON CONFLICT (slug) DO NOTHING;
@@ -134,3 +136,32 @@ ON CONFLICT (slug) DO NOTHING;
 ALTER TYPE resource_type ADD VALUE IF NOT EXISTS 'navigation_manual' AFTER 'service_manual';
 ALTER TABLE resource ADD COLUMN IF NOT EXISTS external_id text;   -- publisher's document id, e.g. Toyota pubNumber OM06158U
 ALTER TABLE resource ADD COLUMN IF NOT EXISTS file_format text;   -- PDF, MP4, ...
+
+-- v3: how-to videos attached to a whole category (e.g. all dishwashers), with attribution metadata
+ALTER TABLE resource ADD COLUMN IF NOT EXISTS category_id int REFERENCES category(id) ON DELETE CASCADE;
+ALTER TABLE resource ADD COLUMN IF NOT EXISTS topic text;              -- grouping, e.g. "Won't drain"
+ALTER TABLE resource ADD COLUMN IF NOT EXISTS sort_order int NOT NULL DEFAULT 0;
+ALTER TABLE resource ADD COLUMN IF NOT EXISTS description text;
+ALTER TABLE resource ADD COLUMN IF NOT EXISTS author text;             -- creator / channel (needed for CC attribution)
+ALTER TABLE resource ADD COLUMN IF NOT EXISTS license text;            -- e.g. "CC BY"
+ALTER TABLE resource ADD COLUMN IF NOT EXISTS duration_seconds int;
+ALTER TABLE resource ADD COLUMN IF NOT EXISTS published_on date;
+ALTER TABLE resource ADD COLUMN IF NOT EXISTS thumbnail_url text;
+ALTER TABLE resource ADD COLUMN IF NOT EXISTS brands text[] NOT NULL DEFAULT '{}';
+ALTER TABLE resource DROP CONSTRAINT IF EXISTS resource_check;
+ALTER TABLE resource DROP CONSTRAINT IF EXISTS resource_target_check;
+ALTER TABLE resource ADD CONSTRAINT resource_target_check
+    CHECK (num_nonnulls(model_id, variant_id, category_id) >= 1);
+CREATE INDEX IF NOT EXISTS resource_category_idx ON resource(category_id);
+
+-- Categories reorganized: Washers & Dryers split; Vacuums added
+INSERT INTO category (slug, name, parent_id, sort_order)
+SELECT s.slug, s.name, p.id, s.ord
+FROM (VALUES ('washers', 'Washers', 2), ('dryers', 'Dryers', 3), ('dishwashers', 'Dishwashers', 4),
+             ('ranges-ovens', 'Ranges & Ovens', 5), ('microwaves', 'Microwaves', 6), ('vacuums', 'Vacuums', 7))
+     AS s(slug, name, ord)
+JOIN category p ON p.slug = 'household-appliances'
+ON CONFLICT (slug) DO UPDATE SET sort_order = EXCLUDED.sort_order;
+DELETE FROM category c WHERE c.slug = 'washers-dryers'
+  AND NOT EXISTS (SELECT 1 FROM product_model pm WHERE pm.category_id = c.id)
+  AND NOT EXISTS (SELECT 1 FROM resource r WHERE r.category_id = c.id);

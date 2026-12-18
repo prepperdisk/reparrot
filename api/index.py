@@ -83,6 +83,11 @@ def q(sql: str, params=(), one=False):
     return (rows[0] if rows else None) if one else rows
 
 
+def storable(r: dict) -> bool:
+    """Resources the on-device store downloads and serves: direct PDF links."""
+    return r.get("link_kind") == "direct" and (r.get("file_format") or "").upper() == "PDF"
+
+
 def present(resources: list[dict]) -> list[dict]:
     """Shape resource links for the configured mode.
 
@@ -92,7 +97,7 @@ def present(resources: list[dict]) -> list[dict]:
     """
     for r in resources:
         r["stored"] = False
-        if CONFIG.device and r["link_kind"] == "direct":
+        if CONFIG.device and storable(r):
             r["source_url"] = r["url"]
             r["stored"] = STORE.has(r["url"])
             r["url"] = f"/files/{r['id']}"
@@ -114,13 +119,47 @@ def config():
     return jsonify({"mode": CONFIG.mode, "fetch_missing": CONFIG.fetch_missing if CONFIG.device else None})
 
 
+VIDEO_COLS = """r.id, r.title, r.url, r.external_id, r.topic, r.description, r.author, r.license,
+                r.duration_seconds, r.published_on, r.thumbnail_url, r.brands,
+                c.slug AS category_slug, c.name AS category_name"""
+
+
+def _video_rows(where: str = "TRUE", params=()) -> list[dict]:
+    rows = q(f"""SELECT {VIDEO_COLS} FROM resource r JOIN category c ON c.id = r.category_id
+                 WHERE r.type = 'video' AND {where}
+                 ORDER BY c.sort_order, r.sort_order, r.id""", params)
+    for r in rows:
+        r["published_on"] = r["published_on"].isoformat() if r["published_on"] else None
+    return rows
+
+
+def group_videos(rows: list[dict]) -> list[dict]:
+    """[{slug, name, count, topics: [{topic, videos: [...]}]}], keeping curated order."""
+    cats: dict[str, dict] = {}
+    for v in rows:
+        c = cats.setdefault(v["category_slug"], {"slug": v["category_slug"], "name": v["category_name"],
+                                                 "count": 0, "topics": {}})
+        c["count"] += 1
+        c["topics"].setdefault(v["topic"] or "Other", []).append(v)
+    return [{**c, "topics": [{"topic": t, "videos": vs} for t, vs in c["topics"].items()]}
+            for c in cats.values()]
+
+
+@app.get("/api/videos")
+def videos():
+    return jsonify(group_videos(_video_rows()))
+
+
 @app.get("/api/categories")
 def categories():
     rows = q("""
         SELECT c.id, c.parent_id, c.slug, c.name,
                (SELECT count(*) FROM product_model pm
                  WHERE pm.category_id = c.id
-                    OR pm.category_id IN (SELECT id FROM category k WHERE k.parent_id = c.id)) AS model_count
+                    OR pm.category_id IN (SELECT id FROM category k WHERE k.parent_id = c.id)) AS model_count,
+               (SELECT count(*) FROM resource r
+                 WHERE r.category_id = c.id
+                    OR r.category_id IN (SELECT id FROM category k WHERE k.parent_id = c.id)) AS video_count
         FROM category c ORDER BY c.sort_order, c.name""")
     by_id = {r["id"]: {**r, "children": []} for r in rows}
     roots = []
@@ -136,14 +175,16 @@ def category(slug):
         abort(404)
     parent = q("SELECT slug, name FROM category WHERE id = %s", (cat["parent_id"],), one=True) \
         if cat["parent_id"] else None
-    children = q("""SELECT c.slug, c.name, count(pm.id) AS model_count FROM category c
-                    LEFT JOIN product_model pm ON pm.category_id = c.id
+    children = q("""SELECT c.slug, c.name, count(pm.id) AS model_count,
+                           (SELECT count(*) FROM resource r WHERE r.category_id = c.id) AS video_count
+                    FROM category c LEFT JOIN product_model pm ON pm.category_id = c.id
                     WHERE c.parent_id = %s GROUP BY c.id ORDER BY c.sort_order""", (cat["id"],))
     models = q("""SELECT * FROM model_search
                   WHERE category_slug = %s
                      OR category_slug IN (SELECT slug FROM category WHERE parent_id = %s)
                   ORDER BY manufacturer_name, model_name""", (slug, cat["id"]))
-    return jsonify({**cat, "parent": parent, "children": children, "models": models})
+    vids = group_videos(_video_rows("(c.id = %s OR c.parent_id = %s)", (cat["id"], cat["id"])))
+    return jsonify({**cat, "parent": parent, "children": children, "models": models, "videos": vids})
 
 
 @app.get("/api/manufacturers")
@@ -195,7 +236,7 @@ def search():
         raw = (raw[:mt.start()] + raw[mt.end():]).strip()
     text = re.sub(r"\s+", " ", raw)
     if not text:
-        return jsonify({"query": raw, "year": year, "results": []})
+        return jsonify({"query": raw, "year": year, "results": [], "videos": []})
     # Every word must match the "make model category" text, exactly or fuzzily (typos).
     tokens = text.split(" ")[:8]
     params = {"t": text, "y": year}
@@ -215,7 +256,31 @@ def search():
                  (ms.search_text ILIKE '%%' || %(t)s || '%%') DESC,
                  score DESC, ms.model_name
         LIMIT 40""", params)
-    return jsonify({"query": text, "year": year, "results": rows})
+    return jsonify({"query": text, "year": year, "results": rows, "videos": _search_videos(tokens)})
+
+
+def _search_videos(tokens: list[str]) -> list[dict]:
+    """Every word must appear (or nearly appear) in the video's title, topic, description,
+    appliance or brands. Apostrophes are ignored so "wont" finds "won't"."""
+    hay = ("lower(translate(r.title || ' ' || coalesce(r.topic, '') || ' ' || coalesce(r.description, '')"
+           " || ' ' || c.name || ' ' || array_to_string(r.brands, ' '), $$'’$$, ''))")
+    params, conds = {}, []
+    for i, tok in enumerate(tokens):
+        tok = tok.replace("'", "").replace("’", "")
+        params[f"v{i}"] = tok
+        # Match at the start of a word ("drain" -> "draining"); very short words must match whole
+        # ("ge" -> GE, not "charge"). word_similarity catches typos.
+        params[f"r{i}"] = r"\m" + re.escape(tok) + (r"\M" if len(tok) <= 2 else "")
+        fuzzy = f" OR word_similarity(%(v{i})s, {hay}) > 0.6" if len(tok) >= 4 else ""
+        conds.append(f"({hay} ~ %(r{i})s{fuzzy})")
+    params["q"] = " ".join(params[f"v{i}"] for i in range(len(tokens)))
+    rows = q(f"""SELECT {VIDEO_COLS}, word_similarity(%(q)s, {hay}) AS score
+                 FROM resource r JOIN category c ON c.id = r.category_id
+                 WHERE r.type = 'video' AND {' AND '.join(conds)}
+                 ORDER BY score DESC, c.sort_order, r.sort_order LIMIT 12""", params)
+    for r in rows:
+        r["published_on"] = r["published_on"].isoformat() if r["published_on"] else None
+    return rows
 
 
 def _file_error(title: str, detail: str, status: int):
@@ -229,10 +294,10 @@ def _file_error(title: str, detail: str, status: int):
 @app.get("/files/<int:rid>")
 def file(rid):
     """Serve a manual. Only URLs already in the database are ever fetched."""
-    r = q("SELECT url, title, link_kind FROM resource WHERE id = %s", (rid,), one=True)
+    r = q("SELECT url, title, link_kind, file_format FROM resource WHERE id = %s", (rid,), one=True)
     if not r:
         abort(404)
-    if not CONFIG.device or r["link_kind"] != "direct":
+    if not CONFIG.device or not storable(r):
         return redirect(r["url"])
     path = STORE.path_for(r["url"])
     if not path.is_file():

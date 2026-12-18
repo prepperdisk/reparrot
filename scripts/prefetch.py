@@ -35,7 +35,7 @@ def main() -> None:
     cfg = _config.load()
     store = ManualStore(cfg.storage_dir, cfg.max_file_bytes, cfg.download_timeout_s)
 
-    where, params = ["r.link_kind = 'direct'"], {}
+    where, params = ["r.link_kind = 'direct'", "upper(r.file_format) = 'PDF'"], {}
     if args.types:
         where.append("r.type::text = ANY(%(types)s)"); params["types"] = args.types
     if args.make:

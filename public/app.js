@@ -64,6 +64,38 @@ function groupedResources(list, year) {
   return html;
 }
 
+// ---------- Videos ----------
+const fmtDur = (s) => s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : "";
+const LICENSE_NAME = { "CC BY": "Creative Commons Attribution" };
+
+function videoCard(v, { showAppliance = false } = {}) {
+  const lic = v.license ? `<span class="tag lic" title="${esc(LICENSE_NAME[v.license] || v.license)} — by ${esc(v.author)}">${esc(v.license)}</span>` : "";
+  return `<a class="vcard" href="${esc(v.url)}" target="_blank" rel="noopener noreferrer">
+    <span class="thumb">${v.thumbnail_url ? `<img src="${esc(v.thumbnail_url)}" alt="" loading="lazy">` : ""}
+      <span class="play" aria-hidden="true">▶</span>${v.duration_seconds ? `<span class="dur">${fmtDur(v.duration_seconds)}</span>` : ""}</span>
+    <span class="vbody">
+      <span class="vt">${esc(v.title)}</span>
+      <span class="vm">${esc(v.author)}${v.published_on ? ` · ${v.published_on.slice(0, 4)}` : ""}</span>
+      ${v.description ? `<span class="vd">${esc(v.description)}</span>` : ""}
+      <span class="vtags">${showAppliance ? `<span class="tag">${esc(v.category_name)}</span>` : ""}${(v.brands || []).map((b) => `<span class="tag brand">${esc(b)}</span>`).join("")}${lic}</span>
+    </span></a>`;
+}
+
+// groups: [{slug, name, count, topics: [{topic, videos}]}]
+function videoSections(groups, { appliancesAsHeadings = true } = {}) {
+  return groups.map((g) => `<section class="vsection" id="v-${esc(g.slug)}">
+    ${appliancesAsHeadings ? `<h2><a href="#/videos/${esc(g.slug)}">${esc(g.name)}</a> <span class="count">${g.count} video${g.count === 1 ? "" : "s"}</span></h2>` : ""}
+    <div class="tgrid">${g.topics.map((t) => `<div class="tblock span${Math.min(t.videos.length, 3)}">
+      <h3 class="topic">${esc(t.topic)} ${t.videos.length > 1 ? `<span class="count">${t.videos.length}</span>` : ""}</h3>
+      <div class="tcards">${t.videos.map((v) => videoCard(v)).join("")}</div></div>`).join("")}</div>
+  </section>`).join("");
+}
+
+const CC_NOTE = `<p class="note">Videos are shared by their creators under Creative Commons licenses (CC BY: free to reuse with credit to the creator). Each card links to the original on YouTube.</p>`;
+
+const countLabel = (k) => [k.model_count ? `${k.model_count}` : (k.video_count ? "" : "0"),
+  k.video_count ? `${k.video_count} ▶` : ""].filter(Boolean).join(" · ");
+
 function modelGrid(models, { showMake = true } = {}) {
   if (!models.length) return `<p class="empty">No products here yet.</p>`;
   return `<div class="models">${models.map((m) => `<a class="model" href="${modelHref(m)}">
@@ -73,15 +105,19 @@ function modelGrid(models, { showMake = true } = {}) {
 
 // ---------- Views ----------
 async function home() {
-  const [cats, mfrs] = await Promise.all([api("/api/categories"), api("/api/manufacturers")]);
+  const [cats, mfrs, vids] = await Promise.all([api("/api/categories"), api("/api/manufacturers"), api("/api/videos")]);
   document.title = "Reparrot — find any manual";
   app.innerHTML = `<section class="hero"><h1>Find the manual for anything you own.</h1>
     <p class="sub">Owner's manuals, service guides and how-to videos for vehicles, generators and household appliances.</p></section>
     <h2>Browse by category</h2>
     <div class="grid">${cats.map((c) => `<div class="card">
-      <h3><a href="#/c/${c.slug}">${esc(c.name)}</a></h3><span class="count">${c.model_count} products</span>
-      <ul>${c.children.map((k) => `<li><a href="#/c/${k.slug}">${esc(k.name)}</a><span class="count">${k.model_count}</span></li>`).join("")}</ul>
+      <h3><a href="#/c/${c.slug}">${esc(c.name)}</a></h3><span class="count">${c.model_count} products${c.video_count ? ` · ${c.video_count} videos` : ""}</span>
+      <ul>${c.children.map((k) => `<li><a href="#/c/${k.slug}">${esc(k.name)}</a><span class="count">${countLabel(k)}</span></li>`).join("")}</ul>
     </div>`).join("")}</div>
+    ${vids.length ? `<h2>How-to repair videos <a class="more" href="#/videos">See all ›</a></h2>
+    <div class="grid">${vids.map((g) => `<a class="card vtile" href="#/videos/${g.slug}">
+      <h3>${esc(g.name)}</h3><span class="count">${g.count} video${g.count === 1 ? "" : "s"}</span>
+      <ul>${g.topics.slice(0, 4).map((t) => `<li>${esc(t.topic)}</li>`).join("")}</ul></a>`).join("")}</div>` : ""}
     <h2>Browse by brand</h2>
     <div class="chips">${mfrs.map((m) => `<a class="chip" href="#/b/${m.slug}">${esc(m.name)} <span class="count">${m.model_count}</span></a>`).join("")}</div>`;
 }
@@ -91,17 +127,44 @@ async function categoryView(slug, filterMake) {
   document.title = `${c.name} manuals — Reparrot`;
   const makes = [...new Map(c.models.map((m) => [m.manufacturer_slug, m.manufacturer_name])).entries()];
   const models = filterMake ? c.models.filter((m) => m.manufacturer_slug === filterMake) : c.models;
+  const nVideos = c.videos.reduce((n, g) => n + g.count, 0);
+  const videosHtml = nVideos ? `<h2>How-to videos <span class="count">${nVideos}</span></h2>
+    ${videoSections(c.videos, { appliancesAsHeadings: c.videos.length > 1 })}${CC_NOTE}` : "";
   const trail = [["#/", "Home"]];
   if (c.parent) trail.push([`#/c/${c.parent.slug}`, c.parent.name]);
   trail.push([null, c.name]);
   app.innerHTML = `${crumbs(trail)}<h1>${esc(c.name)}</h1>
-    <p class="sub">${c.models.length} products${makes.length ? ` from ${makes.length} brand${makes.length > 1 ? "s" : ""}` : ""}</p>
+    <p class="sub">${c.models.length} products${makes.length ? ` from ${makes.length} brand${makes.length > 1 ? "s" : ""}` : ""}${nVideos ? ` · ${nVideos} how-to video${nVideos === 1 ? "" : "s"}` : ""}</p>
     ${c.children.length ? `<div class="chips">${c.children.map((k) =>
-      `<a class="chip" href="#/c/${k.slug}">${esc(k.name)} <span class="count">${k.model_count}</span></a>`).join("")}</div>` : ""}
+      `<a class="chip" href="#/c/${k.slug}">${esc(k.name)} <span class="count">${countLabel(k)}</span></a>`).join("")}</div>` : ""}
     ${makes.length > 1 ? `<h2>Brand</h2><div class="chips">
       <a class="chip ${filterMake ? "" : "on"}" href="#/c/${slug}">All</a>
       ${makes.map(([s, n]) => `<a class="chip ${s === filterMake ? "on" : ""}" href="#/c/${slug}/${s}">${esc(n)}</a>`).join("")}</div>` : ""}
-    <h2>Models</h2>${modelGrid(models)}`;
+    ${c.models.length || !nVideos ? `<h2>Models</h2>${modelGrid(models)}` : ""}
+    ${videosHtml}`;
+}
+
+async function videosView(slug) {
+  const all = await api("/api/videos");
+  const groups = slug ? all.filter((g) => g.slug === slug) : all;
+  if (slug && !groups.length) throw new Error("Not found");
+  const total = groups.reduce((n, g) => n + g.count, 0);
+  const name = slug ? groups[0].name : null;
+  document.title = `${name ? name + " " : ""}how-to repair videos — Reparrot`;
+  app.innerHTML = `${crumbs([["#/", "Home"], slug ? ["#/videos", "How-to videos"] : [null, "How-to videos"], ...(slug ? [[null, name]] : [])])}
+    <h1>${name ? `${esc(name)}: how-to videos` : "How-to repair videos"}</h1>
+    <p class="sub">${total} video${total === 1 ? "" : "s"}, organized ${slug ? "by problem" : "by appliance and problem"}.</p>
+    <div class="chips"><a class="chip ${slug ? "" : "on"}" href="#/videos">All</a>
+      ${all.map((g) => `<a class="chip ${g.slug === slug ? "on" : ""}" href="#/videos/${g.slug}">${esc(g.name)} <span class="count">${g.count}</span></a>`).join("")}</div>
+    ${slug ? `<div class="chips topics">${groups[0].topics.map((t, i) => `<a class="chip" href="#" data-jump="t-${i}">${esc(t.topic)} <span class="count">${t.videos.length}</span></a>`).join("")}</div>` : ""}
+    ${videoSections(groups, { appliancesAsHeadings: !slug })}
+    ${CC_NOTE}`;
+  // Topic jump links (hash routing is taken, so scroll in-page)
+  app.querySelectorAll("h3.topic").forEach((h, i) => (h.id = `t-${i}`));
+  app.querySelectorAll("[data-jump]").forEach((a) => a.addEventListener("click", (e) => {
+    e.preventDefault();
+    document.getElementById(a.dataset.jump)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }));
 }
 
 async function brandView(slug) {
@@ -132,12 +195,15 @@ async function searchView(q) {
   qInput.value = q;
   const d = await api(`/api/search?q=${encodeURIComponent(q)}`);
   document.title = `“${q}” — Reparrot`;
+  const vids = d.videos || [];
+  const n = d.results.length + vids.length;
   app.innerHTML = `${crumbs([["#/", "Home"], [null, "Search"]])}<h1>Results for “${esc(q)}”</h1>
-    <p class="sub">${d.results.length} match${d.results.length === 1 ? "" : "es"}${d.year ? ` in model year ${d.year}` : ""}</p>
-    ${d.results.length ? `<div class="models">${d.results.map((m) => `<a class="model" href="${modelHref(m, d.year)}">
+    <p class="sub">${n} match${n === 1 ? "" : "es"}${d.year ? ` in model year ${d.year}` : ""}</p>
+    ${d.results.length ? `${vids.length ? "<h2>Products</h2>" : ""}<div class="models">${d.results.map((m) => `<a class="model" href="${modelHref(m, d.year)}">
       <b>${d.year ? d.year + " " : ""}${esc(m.manufacturer_name)} ${esc(m.model_name)}</b>
-      <small>${esc(years(m))} · ${esc(m.category_name)}</small></a>`).join("")}</div>`
-      : `<p class="empty">Nothing found. Try a brand or model name, like “Camry” or “Toyota truck”.</p>`}`;
+      <small>${esc(years(m))} · ${esc(m.category_name)}</small></a>`).join("")}</div>` : ""}
+    ${vids.length ? `<h2>How-to videos</h2><div class="vgrid">${vids.map((v) => videoCard(v, { showAppliance: true })).join("")}</div>` : ""}
+    ${n ? "" : `<p class="empty">Nothing found. Try a model like “Camry”, or a problem like “dryer not heating”.</p>`}`;
 }
 
 // ---------- Router ----------
@@ -153,6 +219,7 @@ async function route() {
     else if (parts[0] === "b") await brandView(parts[1]);
     else if (parts[0] === "p") await productView(parts[1], parts[2], parts[3]);
     else if (parts[0] === "search") await searchView(new URLSearchParams(qs).get("q") || "");
+    else if (parts[0] === "videos") await videosView(parts[1]);
     else throw new Error("Not found");
   } catch (e) {
     app.innerHTML = `<h1>${esc(e.message)}</h1><p><a href="#/">Back to home</a></p>`;
@@ -169,11 +236,16 @@ api("/api/config").then((c) => {
 let timer, active = -1, lastItems = [];
 function hideSuggest() { suggest.hidden = true; active = -1; }
 function renderSuggest(d) {
-  lastItems = d.results.slice(0, 8);
+  const models = d.results.slice(0, 6);
+  const vids = (d.videos || []).slice(0, models.length ? 3 : 6);
+  lastItems = [...models, ...vids];
   if (!lastItems.length) return hideSuggest();
-  suggest.innerHTML = lastItems.map((m, i) => `<li role="option" class="${i === active ? "active" : ""}">
+  suggest.innerHTML = models.map((m) => `<li role="option">
     <a href="${modelHref(m, d.year)}"><span>${d.year ? d.year + " " : ""}${esc(m.manufacturer_name)} ${esc(m.model_name)}</span>
-    <small>${esc(m.category_name)}</small></a></li>`).join("");
+    <small>${esc(m.category_name)}</small></a></li>`).join("")
+    + vids.map((v) => `<li role="option" class="vsug">
+    <a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer"><span>▶ ${esc(v.title)}</span>
+    <small>${esc(v.category_name)}</small></a></li>`).join("");
   suggest.hidden = false;
 }
 qInput.addEventListener("input", () => {
@@ -198,7 +270,8 @@ qInput.addEventListener("keydown", (e) => {
 document.getElementById("searchForm").addEventListener("submit", (e) => {
   e.preventDefault();
   const sel = suggest.querySelector("li.active a");
-  if (sel) location.hash = sel.getAttribute("href");
+  if (sel && sel.target === "_blank") window.open(sel.href, "_blank", "noopener");
+  else if (sel) location.hash = sel.getAttribute("href");
   else if (qInput.value.trim()) location.hash = `#/search?q=${encodeURIComponent(qInput.value.trim())}`;
   hideSuggest();
   qInput.blur();

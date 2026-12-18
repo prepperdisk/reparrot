@@ -12,6 +12,8 @@ Find owner's manuals, service guides and how-to videos for automobiles, generato
 | `api/_config.py`, `api/_storage.py` | Config loader and on-device manual store (`_` = not a Vercel function) |
 | `config.toml` | Mode (online/device), database, device storage settings |
 | `scripts/prefetch.py` | Pre-download manuals into the device store |
+| `db/seed/cc_repair_videos.csv` | Curated Creative Commons how-to videos (category, topic, attribution) |
+| `scripts/import_videos.py` | Loads that CSV into the database (re-runnable) |
 | `public/` | Static frontend (no build step) |
 
 ## Data model
@@ -34,6 +36,23 @@ space-separated, e.g. `land cruiser`) returns publications with `contentLink` PD
 Hybrid-only years are filed under `<model> hv`, so the seeder queries both and merges. It's an undocumented
 endpoint, so it may change; re-running the seeder is safe — a model-year is only replaced when every lookup for
 it succeeded.
+
+## How-to videos
+
+Category-level repair videos (e.g. "dishwasher won't drain") live in
+[`db/seed/cc_repair_videos.csv`](db/seed/cc_repair_videos.csv), one row per video, in display order:
+
+| Column | Notes |
+|---|---|
+| `category` | Category slug: `washers`, `dryers`, `dishwashers`, `refrigerators`, `ranges-ovens`, `vacuums`, ... |
+| `topic` | The problem it solves; videos are grouped by this on the site (e.g. `Won't drain`) |
+| `title`, `channel`, `url`, `video_id` | Exactly as on YouTube; title + channel + license are what CC BY attribution requires |
+| `duration_seconds`, `published`, `license`, `brands` (`;`-separated), `description` | |
+
+Edit the CSV, then `.venv/bin/python scripts/import_videos.py`. Rows are upserted by URL and videos removed
+from the CSV are removed from the site. All current videos were verified on YouTube as
+"Creative Commons Attribution license (reuse allowed)". In device mode videos still link to YouTube;
+local copies are a planned next step.
 
 ## Modes: online vs. on-device
 
@@ -67,7 +86,8 @@ brew install postgresql@17 && brew services start postgresql@17
 createdb reparrot
 psql reparrot -f db/schema.sql
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python scripts/seed_toyota.py          # ~10 min; 2 workers + backoff because toyota.com throttles bursts
+.venv/bin/python scripts/seed_toyota.py          # ~6 min; 2 workers + backoff because toyota.com throttles bursts
+.venv/bin/python scripts/import_videos.py        # how-to videos from db/seed/cc_repair_videos.csv
 .venv/bin/python api/index.py                    # http://127.0.0.1:5055
 ```
 
