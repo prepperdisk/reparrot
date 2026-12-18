@@ -21,7 +21,8 @@ a:hover { text-decoration: underline; }
 .top-inner { display: flex; gap: 20px; align-items: center; height: 64px; }
 .brand { font-weight: 700; font-size: 20px; color: var(--ink); white-space: nowrap; }
 .brand:hover { text-decoration: none; }
-.logo { color: var(--accent); }
+.brand { display: inline-flex; align-items: center; gap: 8px; }
+.logo { width: 40px; height: 40px; display: block; }
 .search { position: relative; flex: 1; max-width: 560px; }
 .search input { width: 100%; font: inherit; padding: 10px 14px; border-radius: var(--radius);
   border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
