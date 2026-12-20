@@ -1,4 +1,5 @@
 -- Reparrot: product manual & video directory
+-- Schema version 4. Bump SCHEMA_VERSION in api/_sync.py whenever this file changes the catalog tables.
 -- Hierarchy: category (tree) -> manufacturer -> product_model -> product_variant (year/trim/etc.) -> resources
 
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
@@ -165,3 +166,18 @@ ON CONFLICT (slug) DO UPDATE SET sort_order = EXCLUDED.sort_order;
 DELETE FROM category c WHERE c.slug = 'washers-dryers'
   AND NOT EXISTS (SELECT 1 FROM product_model pm WHERE pm.category_id = c.id)
   AND NOT EXISTS (SELECT 1 FROM resource r WHERE r.category_id = c.id);
+
+-- v4: catalog snapshots that Prepper Disks download to update their local database (online mode).
+-- Stored in the database because hosted filesystems (Render, Vercel) don't persist across deploys.
+CREATE TABLE IF NOT EXISTS sync_snapshot (
+    id              serial PRIMARY KEY,
+    version         text NOT NULL UNIQUE,        -- e.g. 20261219T030000Z-1a2b3c4d
+    sha256          text NOT NULL,               -- of the gzipped file
+    schema_version  int  NOT NULL,
+    size_bytes      int  NOT NULL,
+    counts          jsonb NOT NULL DEFAULT '{}', -- rows per table
+    signature       text,                        -- ed25519 (base64) when a signing key is configured
+    key_id          text,
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    data            bytea NOT NULL               -- gzipped JSON
+);

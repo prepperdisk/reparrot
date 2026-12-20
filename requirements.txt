@@ -2,3 +2,4 @@ flask>=3.0
 psycopg[binary]>=3.2
 requests>=2.31
 gunicorn>=23.0
+cryptography>=43

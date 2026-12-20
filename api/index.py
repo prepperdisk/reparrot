@@ -1,4 +1,5 @@
 """Reparrot API. Runs locally (python api/index.py) and on Vercel's Python runtime (exports `app`)."""
+import hmac
 import html
 import logging
 import os
@@ -14,6 +15,7 @@ from werkzeug.exceptions import HTTPException
 
 sys.path.insert(0, os.path.dirname(__file__))
 import _config  # noqa: E402
+import _sync  # noqa: E402
 from _storage import FetchError, ManualStore  # noqa: E402
 
 PUBLIC = Path(__file__).resolve().parent.parent / "public"
@@ -313,6 +315,77 @@ def file(rid):
     name = Path(r["url"].split("?")[0]).name or f"manual-{rid}.pdf"
     return send_file(path, mimetype="application/pdf" if path.suffix == ".pdf" else None,
                      download_name=name, as_attachment=False, conditional=True, max_age=86400)
+
+
+# ---------- Sync (online mode): what Prepper Disks download to update their catalog ----------
+SNAPSHOT_NAME = re.compile(r"^(\d{8}T\d{6}Z-[0-9a-f]{8})\.json\.gz$")
+
+
+def _online_only():
+    if CONFIG.device:
+        abort(404)  # disks consume snapshots; they never serve them
+
+
+def _build_snapshot(force: bool = False) -> dict:
+    with psycopg.connect(CONFIG.database_url) as conn:
+        return _sync.build_snapshot(conn, CONFIG.sync_signing_key, force=force)
+
+
+@app.get("/api/sync/manifest")
+def sync_manifest():
+    """Latest snapshot's version, checksum and signature. Cheap to poll (ETag -> 304)."""
+    _online_only()
+    row = q(f"SELECT {_sync.MANIFEST_COLS} FROM sync_snapshot ORDER BY id DESC LIMIT 1", one=True)
+    if row:
+        manifest = _sync.manifest_from_row(row)
+    else:  # nothing built yet (fresh database): build one now so disks never get "no data"
+        log.info("No snapshot yet; building one on first request")
+        manifest = _build_snapshot()["manifest"]
+    resp = jsonify(manifest)
+    resp.set_etag(manifest["sha256"])
+    resp.cache_control.public = True
+    resp.cache_control.max_age = 300
+    return resp.make_conditional(request)
+
+
+@app.get("/api/sync/snapshot/<name>")
+def sync_snapshot(name):
+    """The snapshot file. Versioned names never change content, so it's cached forever."""
+    _online_only()
+    if name == "latest.json.gz":
+        row = q("SELECT version FROM sync_snapshot ORDER BY id DESC LIMIT 1", one=True)
+        if not row:
+            abort(404)
+        resp = redirect(f"/api/sync/snapshot/{row['version']}.json.gz")
+        resp.cache_control.no_cache = True
+        return resp
+    m = SNAPSHOT_NAME.match(name)
+    if not m:
+        abort(404)
+    row = q("SELECT data, sha256 FROM sync_snapshot WHERE version = %s", (m.group(1),), one=True)
+    if not row:
+        abort(404)  # pruned or never existed: fetch the manifest again
+    resp = app.response_class(bytes(row["data"]), mimetype="application/gzip")
+    resp.headers["Content-Disposition"] = f'attachment; filename="reparrot-{name}"'
+    resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    resp.set_etag(row["sha256"])
+    return resp.make_conditional(request)
+
+
+@app.post("/api/sync/build")
+def sync_build():
+    """Build a snapshot now (the nightly job calls this). Needs SYNC_BUILD_TOKEN; off without it."""
+    _online_only()
+    token = CONFIG.sync_build_token
+    if not token:
+        abort(404)
+    sent = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+    if not hmac.compare_digest(sent.encode(), token.encode()):
+        return jsonify({"error": "Invalid or missing token"}), 401
+    result = _build_snapshot(force=request.args.get("force") == "1")
+    log.info("Snapshot build via API: %s %s", "created" if result["created"] else "unchanged",
+             result["manifest"]["version"])
+    return jsonify(result)
 
 
 # Static frontend (Vercel serves /public itself; this is for local dev)

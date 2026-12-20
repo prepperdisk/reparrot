@@ -109,9 +109,9 @@ function modelGrid(models, { showMake = true } = {}) {
 // ---------- Views ----------
 async function home() {
   const [cats, mfrs, vids] = await Promise.all([api("/api/categories"), api("/api/manufacturers"), api("/api/videos")]);
-  document.title = "Reparrot — find any manual";
-  app.innerHTML = `<section class="hero"><h1>Find the manual for anything you own.</h1>
-    <p class="sub">Owner's manuals, service guides and how-to videos for vehicles, generators and household appliances.</p></section>
+  document.title = "Reparrot — Manuals, guides & videos to help you repair it";
+  app.innerHTML = `<section class="hero"><h1>Manuals, Guides, and Videos to help you Repair It!</h1>
+    <p class="sub">For vehicles, generators and household appliances.</p></section>
     <h2>Browse by category</h2>
     <div class="grid">${cats.map((c) => `<div class="card">
       <h3><a href="#/c/${c.slug}">${esc(c.name)}</a></h3><span class="count">${c.model_count} products${c.video_count ? ` · ${c.video_count} videos` : ""}</span>

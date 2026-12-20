@@ -18,6 +18,7 @@ import psycopg
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "api"))
 import _config  # noqa: E402
+from build_snapshot import build_after_data_change  # noqa: E402
 
 SOURCE = "youtube.com"
 
@@ -65,6 +66,7 @@ def main() -> None:
         removed = cur.rowcount
         conn.commit()
     print(f"Imported {len(rows)} videos from {path.name}; removed {removed} no longer listed.", file=sys.stderr)
+    build_after_data_change()  # so Prepper Disks pick up the change
 
 
 if __name__ == "__main__":

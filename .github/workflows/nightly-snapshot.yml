@@ -1,0 +1,33 @@
+# Nightly catalog snapshot for Prepper Disks. Calls the web service's build endpoint, which does
+# nothing if the catalog hasn't changed. Snapshots are also rebuilt automatically whenever the
+# seed/import scripts run, so this is a safety net for any other data change.
+#
+# Setup (GitHub repo -> Settings -> Secrets and variables -> Actions):
+#   Secret   SYNC_BUILD_TOKEN  same value as the web service's SYNC_BUILD_TOKEN env var
+#   Variable REPARROT_URL      optional, defaults to https://reparrot.onrender.com
+# Scheduled workflows only run on the repository's default branch.
+name: Nightly sync snapshot
+
+on:
+  schedule:
+    - cron: "17 8 * * *"   # 08:17 UTC daily (~3am US Eastern)
+  workflow_dispatch: {}     # "Run workflow" button for a manual build
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Build snapshot
+        env:
+          TOKEN: ${{ secrets.SYNC_BUILD_TOKEN }}
+          URL: ${{ vars.REPARROT_URL || 'https://reparrot.onrender.com' }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::notice::SYNC_BUILD_TOKEN secret not set; skipping."
+            exit 0
+          fi
+          # Retries cover a sleeping free-tier instance waking up.
+          curl -fsS --retry 6 --retry-delay 20 --retry-all-errors --max-time 120 \
+            -X POST -H "Authorization: Bearer $TOKEN" "$URL/api/sync/build"
+          echo

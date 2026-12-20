@@ -14,6 +14,8 @@ Find owner's manuals, service guides and how-to videos for automobiles, generato
 | `scripts/prefetch.py` | Pre-download manuals into the device store |
 | `db/seed/cc_repair_videos.csv` | Curated Creative Commons how-to videos (category, topic, attribution) |
 | `scripts/import_videos.py` | Loads that CSV into the database (re-runnable) |
+| `api/_sync.py`, `scripts/build_snapshot.py`, `scripts/sync_keygen.py` | Catalog snapshots for Prepper Disk updates |
+| `.github/workflows/nightly-snapshot.yml` | Nightly snapshot build (GitHub Actions) |
 | `public/` | Static frontend (no build step) |
 
 ## Data model
@@ -79,6 +81,36 @@ Pre-load a disk before it ships (skips files already stored; safe to interrupt a
 ```
 
 Rough sizes (Dec 2026): all Toyota PDFs ≈ 33 GB; owner's manuals + quick references 2015+ ≈ 21 GB.
+
+## Device updates ("phone home")
+
+The web version (`mode = "online"`) publishes the whole catalog as one versioned snapshot; a Prepper Disk
+(`mode = "device"`) checks the version, downloads the snapshot only when it changed, verifies it, and
+replaces its catalog in one transaction. Downloaded manual/video files are untouched (they're keyed by URL).
+The disk-side sync is the next step; this is the web side.
+
+| Endpoint (online mode only; 404 on a disk) | |
+|---|---|
+| `GET /api/sync/manifest` | `version`, `sha256`, `size_bytes`, `schema_version`, `counts`, `signature`, `snapshot_url`. ETag → `304` when unchanged. |
+| `GET /api/sync/snapshot/<version>.json.gz` | The snapshot (gzipped JSON, ~110 KB). Immutable; cached forever. |
+| `GET /api/sync/snapshot/latest.json.gz` | Redirects to the newest one |
+| `POST /api/sync/build` | Builds now. `Authorization: Bearer $SYNC_BUILD_TOKEN`; disabled if the token isn't set. |
+
+**When snapshots are built:** automatically at the end of `seed_toyota.py` and `import_videos.py`; nightly
+by the GitHub Action (a safety net for other changes); on the first manifest request if none exists; or by
+hand with `scripts/build_snapshot.py`. An unchanged catalog never creates a new snapshot. The last 14 are kept
+(in the `sync_snapshot` table, since hosted filesystems don't persist).
+
+**Format:** `{"format": "reparrot-snapshot", "format_version": 1, "schema_version": N, "tables": {table: {"columns",
+"rows"}}}`, tables parents-first. Same data → byte-identical file → same `sha256`. A disk refuses a snapshot whose
+`schema_version` is newer than its software. Bump `SCHEMA_VERSION` in `api/_sync.py` when the catalog schema changes.
+
+**Signing (optional, recommended before USB-stick updates):** `scripts/sync_keygen.py` prints a key pair. Put the
+private key in the web service's `SYNC_SIGNING_KEY` env var; ship the public key on disks. The signature covers
+format, schema version, version name and sha256.
+
+**Environment (web service):** `SYNC_BUILD_TOKEN` (any long random string, also a GitHub Actions secret),
+`SYNC_SIGNING_KEY` (optional). Secrets never go in `config.toml`.
 
 ## Local dev
 

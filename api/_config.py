@@ -19,6 +19,9 @@ class Config:
     fetch_missing: bool
     max_file_bytes: int
     download_timeout_s: float
+    # Online mode, sync: secrets come from the environment only, never config.toml
+    sync_signing_key: str | None  # SYNC_SIGNING_KEY: base64 ed25519 private key (scripts/sync_keygen.py)
+    sync_build_token: str | None  # SYNC_BUILD_TOKEN: bearer token for POST /api/sync/build
 
     @property
     def device(self) -> bool:
@@ -52,4 +55,6 @@ def load() -> Config:
         fetch_missing=_bool(fetch) if fetch is not None else bool(dev.get("fetch_missing", True)),
         max_file_bytes=int(dev.get("max_file_mb", 250)) * 1024 * 1024,
         download_timeout_s=float(dev.get("download_timeout_s", 180)),
+        sync_signing_key=env.get("SYNC_SIGNING_KEY") or None,
+        sync_build_token=env.get("SYNC_BUILD_TOKEN") or None,
     )

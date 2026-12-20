@@ -25,6 +25,7 @@ from psycopg.types.json import Jsonb
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "api"))
 import _config  # noqa: E402
+from build_snapshot import build_after_data_change  # noqa: E402
 
 VPIC = "https://vpic.nhtsa.dot.gov/api/vehicles/GetModelsForMakeYear/make/{make}/modelyear/{year}/vehicletype/{vtype}?format=json"
 TOYOTA_DOCS = "https://www.toyota.com/service/tcom/cs/manuals/downloads/{model}/{year}"
@@ -246,6 +247,7 @@ def main() -> None:
     print(f"{len(empty)} model-years with no Toyota documents.", file=sys.stderr)
     by_model = collections.Counter(e.rsplit(' ', 1)[0] for e in empty)
     print("  " + ", ".join(f"{m} ({n})" for m, n in by_model.most_common()), file=sys.stderr)
+    build_after_data_change()  # so Prepper Disks pick up the change
 
 
 if __name__ == "__main__":
