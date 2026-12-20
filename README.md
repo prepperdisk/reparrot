@@ -82,6 +82,12 @@ Pre-load a disk before it ships (skips files already stored; safe to interrupt a
 
 Rough sizes (Dec 2026): all Toyota PDFs ≈ 33 GB; owner's manuals + quick references 2015+ ≈ 21 GB.
 
+## Design document
+
+The system design, with diagrams, is in [`docs/design.md`](docs/design.md) (PDF: [`docs/Reparrot-Design.pdf`](docs/Reparrot-Design.pdf)).
+After editing it or `docs/diagrams.py`, run `pip install -r requirements-dev.txt` once, then `python docs/build.py`, and commit
+the results together. If you forget, the `design-doc` GitHub workflow rebuilds the PDF and commits it.
+
 ## Device updates ("phone home")
 
 The web version (`mode = "online"`) publishes the whole catalog as one versioned snapshot; a Prepper Disk

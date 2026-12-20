@@ -1,0 +1,275 @@
+# Reparrot — System Design
+
+**Manuals, guides and videos to help you repair it.**
+
+Status: living document · Last updated: 2026-12-19 · Source: `docs/design.md` (PDF: `docs/Reparrot-Design.pdf`)
+
+## 1. Purpose and scope
+
+Reparrot helps people find the owner's manuals, service guides and how-to repair videos for the things they own:
+vehicles, generators and household appliances. People can **search** ("2018 Camry", "dryer not heating") or
+**browse** a hierarchy (category → brand → model → year).
+
+The same software runs in two places:
+
+- **Online** at reparrot.com. Manual links go straight to the publisher's PDF, and Reparrot stores no files.
+- **On a Prepper Disk**, a device that keeps working without internet. Manuals are kept on the disk; one that
+  isn't stored yet is downloaded the first time someone opens it, then kept.
+
+A disk keeps its catalog current by "phoning home" to the web version and downloading a snapshot (section 8).
+
+Current content: Toyota vehicles, model years 2000–2027 (48 models, 556 model-years, about 4,250 direct-PDF documents)
+and 46 Creative Commons repair videos across six appliance categories.
+
+## 2. System overview
+
+![System architecture](diagrams/architecture.svg)
+
+| Component | Technology | Where |
+|---|---|---|
+| Web UI | Plain HTML, CSS and JavaScript; hash routing; no build step | `public/` |
+| API and file server | Python 3, Flask, psycopg 3; run by gunicorn | `api/index.py` |
+| Configuration | `config.toml`, overridden by environment variables | `api/_config.py` |
+| Manual store (device mode) | Files keyed by sha256(URL), atomic writes | `api/_storage.py` |
+| Catalog snapshots | Deterministic gzipped JSON, optional ed25519 signature | `api/_sync.py` |
+| Database | PostgreSQL 17 with `pg_trgm` and `unaccent` | `db/schema.sql` |
+| Data loading | Seed, import, prefetch and snapshot scripts | `scripts/` |
+| Hosting | Render web service and Render Postgres; Cloudflare DNS | Render dashboard |
+| Automation | GitHub Actions (nightly snapshot, design PDF) | `.github/workflows/` |
+
+Design principles:
+
+- **One codebase, two modes.** Device mode adds behaviour around opening a manual; everything else is shared.
+- **Link to the source; don't rehost** (online). Copies are made only on a disk, and only of files Reparrot already lists.
+- **Serverless-compatible.** The app keeps no local state in online mode, so it also runs on Vercel (`vercel.json`).
+- **Re-runnable everything.** The schema, seed and import are idempotent; running any of them twice is harmless.
+
+## 3. Modes and configuration
+
+The mode is the `mode` setting at the top of `config.toml` (`"online"` or `"device"`). The `REPARROT_MODE`
+environment variable overrides it; Render runs online mode. A Prepper Disk ships with `mode = "device"`.
+
+| Setting | Environment variable | Default | Used in |
+|---|---|---|---|
+| `mode` | `REPARROT_MODE` | `online` | both |
+| `[database] url` | `DATABASE_URL` | `postgresql://localhost/reparrot` | both |
+| `[device] storage_dir` | `REPARROT_STORAGE_DIR` | `data/manuals` | device |
+| `[device] fetch_missing` | `REPARROT_FETCH_MISSING` | `true` | device |
+| `[device] max_file_mb` | | `250` | device |
+| `[device] download_timeout_s` | | `180` | device |
+| (secret, env only) | `SYNC_BUILD_TOKEN` | unset, so build endpoint is off | online |
+| (secret, env only) | `SYNC_SIGNING_KEY` | unset, so snapshots are unsigned | online |
+
+`REPARROT_CONFIG` points at a different config file. Secrets are never read from `config.toml`, so they can't be
+committed by mistake.
+
+## 4. Data model
+
+![Data model](diagrams/data-model.svg)
+
+- **category** is a tree: Automobiles → Cars / Trucks / SUVs & Minivans; Household Appliances → Washers, Dryers…
+- **product_model** belongs to one manufacturer and one category; **product_variant** is a model-year (plus an
+  optional trim or variant).
+- **resource** is anything you can open: a manual, guide, warranty booklet or video.
+    - It attaches to a variant (year-specific manual), a model, or a category (how-to videos that span brands).
+    A CHECK constraint requires at least one.
+    - `link_kind` says what the URL is: `direct` (the PDF itself), `portal` (a publisher page) or `search` (a
+    search page). Only `direct` PDFs can be stored on a disk.
+    - Video fields: `topic` and `sort_order` (grouping and troubleshooting order), `author`, `license`,
+    `duration_seconds`, `published_on`, `thumbnail_url`, `language` (spoken), `brands[]`.
+- **model_search** (view) flattens maker + model + category into one lower-cased search text with trigram indexes.
+- **sync_snapshot** is web-only bookkeeping for disk updates (section 8).
+
+Schema changes are made in `db/schema.sql`, which is idempotent (`IF NOT EXISTS`, guarded `ALTER`s) and run with
+`psql -f`. The schema is at version 4. Bump `SCHEMA_VERSION` in `api/_sync.py` when catalog tables change.
+
+## 5. Data ingestion
+
+**Toyota (`scripts/seed_toyota.py`).**
+
+1. NHTSA vPIC (`GetModelsForMakeYear`, vehicle types car, truck, MPV) lists Toyota models for each year.
+2. For each model-year, Toyota's downloads API
+   (`toyota.com/service/tcom/cs/manuals/downloads/<model>/<year>`) returns direct PDF links on
+   `assets.sipb.toyota.com`. Aliases cover naming differences (for example `C-HR`, and hybrid-only years filed as `<model> hv`).
+3. toyota.com throttles bursts, so lookups use 2 workers with exponential backoff.
+4. A variant's toyota.com documents are replaced only when every lookup for it succeeded, so a throttled run
+   never deletes good data.
+5. `--only` limits a run to certain models; `--check` samples links.
+
+**Videos (`scripts/import_videos.py`).**
+
+- Reads `db/seed/cc_repair_videos.csv` (category, topic, title, channel, url, video id, duration, published,
+  license, language, brands, description). Each video was checked by hand to carry YouTube's CC BY license.
+- Upserts by URL and removes videos no longer listed. Re-running it is a no-op.
+- Spoken language comes from the video's original audio track; non-English videos get an "X audio" tag.
+
+**After either script** finishes, it rebuilds the sync snapshot so disks see the change (section 8).
+
+**Prefetch (`scripts/prefetch.py`, device).** Bulk-downloads direct PDFs into a disk's store before it ships,
+with filters for type, make, model and years, and a dry run that estimates size. Estimates: everything is about
+33 GB; owner's manuals and quick references from 2015 on are about 21 GB. Files already stored are skipped.
+
+## 6. Request flows
+
+**Browse and search.** The UI calls the JSON API and renders pages client-side (`#/c/<category>`,
+`#/b/<brand>`, `#/p/<maker>/<model>/<year>`, `#/videos/<category>`, `#/search?q=`).
+
+Search pulls out a year if one is given, then requires every word to match:
+
+- models are matched by substring or trigram similarity over `model_search`;
+- videos are matched by word start;
+- words of 2 letters or fewer must match whole words;
+- fuzzy matching applies only to words of 4 or more letters, so "ge" doesn't match "charge".
+
+The type-ahead mixes models and videos.
+
+### Opening a manual
+
+![Opening a manual](diagrams/manual-open.svg)
+
+**Device-mode safety.**
+
+- `/files/<id>` only ever downloads URLs already in the database, so it can't be used to fetch arbitrary
+  addresses.
+- Downloads are capped in size, must start with `%PDF-`, are written to a temporary file and renamed into
+  place, and are de-duplicated with a per-URL lock (8 simultaneous opens produce one download).
+
+**Videos** link to YouTube. Making local copies for disks is on the roadmap.
+
+## 7. API
+
+| Method and path | Purpose |
+|---|---|
+| `GET /api/health` | Status, mode, database host, model and resource counts (Render health check) |
+| `GET /api/config` | Mode, and `fetch_missing` on a disk (the UI shows a mode badge) |
+| `GET /api/categories`, `GET /api/categories/<slug>` | Category tree with counts; a category's brands, models and videos |
+| `GET /api/manufacturers`, `GET /api/manufacturers/<slug>` | Brands; a brand's models |
+| `GET /api/models/<maker>/<model>` | A model's years and resources (with `stored` flags on a disk) |
+| `GET /api/search?q=` | Matching models and videos |
+| `GET /api/videos` | All videos grouped by category and topic |
+| `GET /files/<id>` | Online: redirect to the source. Device: the flow in section 6 |
+| `GET /api/sync/manifest` | Latest snapshot description; ETag, so `304` when unchanged (online only) |
+| `GET /api/sync/snapshot/<version>.json.gz` | A snapshot file; immutable; `latest.json.gz` redirects (online only) |
+| `POST /api/sync/build` | Build a snapshot now; bearer `SYNC_BUILD_TOKEN`; 404 when unset (online only) |
+
+Errors are logged with a traceback and returned as JSON: `503` if the database is unreachable, `500` otherwise.
+Everything else under `/` is the static UI.
+
+## 8. Device updates ("phone home")
+
+![Catalog sync](diagrams/sync-sequence.svg)
+
+**Approach:** a one-way pull of a full, versioned snapshot. The catalog is small (about 105 KB gzipped for about
+5,500 rows), so sending all of it is simpler and safer than tracking individual changes. This holds until the
+catalog is around 100 times bigger; a change feed could be added then behind the same manifest.
+
+**Snapshot format.**
+
+- Gzipped JSON: `{"format": "reparrot-snapshot", "format_version": 1, "schema_version": N, "tables": {name:
+  {"columns", "rows"}}}`.
+- Tables are listed parents first: category, manufacturer, product_model, product_variant, resource.
+- Serialization is deterministic (sorted keys, fixed gzip timestamp), so the same data gives the same bytes and
+  the same sha256. That is how "nothing changed" is detected.
+- The version name is `<UTC timestamp>-<first 8 hex of sha256>`.
+
+**When snapshots are built.**
+
+- At the end of `seed_toyota.py` and `import_videos.py`.
+- Nightly by GitHub Actions at 08:17 UTC, which calls `POST /api/sync/build` and retries while a sleeping
+  instance wakes up.
+- On the first manifest request if none exists.
+- By hand with `scripts/build_snapshot.py`.
+
+An unchanged catalog never creates a new snapshot. The newest 14 are kept. They are stored in the database
+because hosted filesystems don't survive deploys. A Postgres advisory lock prevents two builders from racing.
+
+**Integrity and trust.**
+
+- Disks only read public HTTPS endpoints. They never hold database credentials.
+- Every download is checked against the manifest's sha256.
+- With `SYNC_SIGNING_KEY` set, each snapshot is signed (ed25519) over format, schema version, version name and
+  sha256. Disks carry the public key, so a snapshot arriving on a USB stick can be trusted too.
+  `scripts/sync_keygen.py` makes the key pair.
+- A disk refuses a snapshot whose `schema_version` is newer than its software and reports "software update
+  needed" rather than applying it partly.
+
+**Disk side (planned).** A `sync` command and a "Check for updates" button that:
+
+1. fetch the manifest, sending `If-None-Match`;
+2. on a change, download and verify the snapshot;
+3. replace the catalog tables in one transaction, so losing power mid-update leaves the old catalog intact;
+4. record the version.
+
+Downloaded PDFs are untouched because they're keyed by URL. Options to decide:
+
+- pre-download newly listed manuals within a disk-space budget;
+- `sync --from-file` for USB updates;
+- whether code updates should ever travel this way (recommendation: no, keep them separate).
+
+## 9. Deployment and operations
+
+**Render (online).**
+
+- Web service on branch `main`. Build: `pip install -r requirements.txt`. Start:
+  `gunicorn --chdir api index:app --bind 0.0.0.0:$PORT --workers 2 --timeout 120`.
+- Health check: `/api/health`.
+- Environment: `DATABASE_URL` (the Render **internal** database URL), `SYNC_BUILD_TOKEN`, and optionally
+  `SYNC_SIGNING_KEY`.
+- Every push to `main` redeploys.
+
+**Database changes.** Run `db/schema.sql` against the Render database (external URL) before deploying code that
+needs it, then re-run seed or import scripts as needed. All of them are safe to repeat.
+
+**DNS.** reparrot.com is on Cloudflare, pointing at the Render service (Render's custom-domain setup).
+
+**GitHub Actions.**
+
+- `nightly-snapshot.yml` (secret `SYNC_BUILD_TOKEN`).
+- `design-doc.yml` rebuilds this PDF when its sources change.
+- Scheduled workflows run only on the repository's **default branch**, which should be `main`.
+
+**Logging.**
+
+- At startup the app logs its mode and database, then the outcome of a database check: OK, can't connect, no
+  tables, or no products.
+- Every failed request is logged with a traceback.
+- A missing `DATABASE_URL`, the most common setup mistake, is called out by name.
+
+**Local development.** Homebrew PostgreSQL 17 and a `.venv`. Run `python api/index.py`
+(`REPARROT_MODE=device` for disk behaviour). See `README.md`.
+
+## 10. Security and licensing
+
+- **No credentials on disks.** Disks read only public endpoints. The build endpoint needs a token, compared in
+  constant time, and is disabled without one.
+- **No open proxy.** Device mode fetches only URLs that are already in the catalog, as direct PDFs, with size
+  and content checks.
+- **Secrets** live only in environment variables (Render, GitHub secrets), never in `config.toml` or git.
+- **Content.**
+    - Manuals stay the publisher's. Online mode links to them; a disk keeps a copy for its owner's offline use.
+    - Videos are Creative Commons Attribution (verified on each video's page) and credited by channel.
+    - Before making local video copies, re-check licenses. One video (Don Bishop's dryer thermostat) has a
+    description that contradicts its CC BY label.
+
+## 11. Roadmap and open questions
+
+1. Disk-side sync client, including the USB-stick path and signature checking (section 8).
+2. Local copies of videos for disks, with attribution kept alongside.
+3. More brands, and generators, which have no data yet.
+4. A periodic link checker that fills in `last_checked` and `http_status`.
+5. Batched writes in the Toyota seed. It currently writes in one long transaction at the end, which is slow over
+   the network.
+6. Repository housekeeping: make `main` the default branch and delete `direct-pdf-manuals`.
+
+Open questions: how often disks are online; whether disks should report anonymous sync status; the disk-space
+budget for automatic pre-downloads.
+
+## 12. Keeping this document current
+
+This file is the source of truth for the design.
+
+- Edit `docs/design.md` for text, and `docs/diagrams.py` for diagrams.
+- Run `python docs/build.py` to regenerate the SVGs and `docs/Reparrot-Design.pdf`, then commit them together.
+- If someone edits the text on GitHub without rebuilding, the `design-doc` workflow rebuilds the PDF and commits it.
+
+Update this document whenever a change affects components, modes, data model, APIs, sync or deployment.

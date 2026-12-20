@@ -1,0 +1,45 @@
+# Keeps docs/Reparrot-Design.pdf in step with its sources. Rebuilds only when docs/design.md,
+# docs/diagrams.py or docs/build.py changed since the PDF was last built (fingerprint in
+# docs/Reparrot-Design.pdf.sha256), then commits the PDF and diagrams back to the branch.
+name: Design doc PDF
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/design.md"
+      - "docs/diagrams.py"
+      - "docs/build.py"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: design-doc
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Build PDF if its sources changed
+        run: |
+          pip install -q -r requirements-dev.txt
+          python docs/build.py --if-stale
+      - name: Commit the rebuilt PDF
+        run: |
+          if git diff --quiet -- docs/; then
+            echo "Nothing to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/Reparrot-Design.pdf docs/Reparrot-Design.pdf.sha256 docs/diagrams/
+          git commit -m "Rebuild design document PDF"
+          git push

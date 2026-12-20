@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="690" viewBox="0 0 1060 690" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" role="img">
+<title>Reparrot data model</title>
+<defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6066"/></marker><marker id="tail" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#5a6066"/></marker></defs>
+<rect width="1060" height="690" fill="#ffffff"/>
+<rect x="20" y="30" width="230" height="137" rx="8" fill="#ffffff" stroke="#7a5a12" stroke-width="1.6"/>
+<path d="M20,60 L250,60" stroke="#7a5a12" stroke-width="1"/>
+<rect x="21" y="31" width="228" height="29" rx="7" fill="#f5ecd9"/>
+<text x="32" y="50" font-size="13.5" font-weight="700" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">category</text>
+<text x="32" y="80" font-size="11.5" font-weight="600" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">id</text>
+<text x="238" y="80" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">serial</text>
+<text x="32" y="99" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">parent_id</text>
+<text x="238" y="99" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">→ category</text>
+<text x="32" y="118" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">slug</text>
+<text x="238" y="118" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">text</text>
+<text x="32" y="137" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">name</text>
+<text x="238" y="137" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">text</text>
+<text x="32" y="156" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">sort_order</text>
+<text x="238" y="156" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">int</text>
+<rect x="20" y="230" width="230" height="137" rx="8" fill="#ffffff" stroke="#7a5a12" stroke-width="1.6"/>
+<path d="M20,260 L250,260" stroke="#7a5a12" stroke-width="1"/>
+<rect x="21" y="231" width="228" height="29" rx="7" fill="#f5ecd9"/>
+<text x="32" y="250" font-size="13.5" font-weight="700" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">manufacturer</text>
+<text x="32" y="280" font-size="11.5" font-weight="600" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">id</text>
+<text x="238" y="280" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">serial</text>
+<text x="32" y="299" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">slug</text>
+<text x="238" y="299" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">text</text>
+<text x="32" y="318" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">name</text>
+<text x="238" y="318" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">text</text>
+<text x="32" y="337" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">website</text>
+<text x="238" y="337" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">text</text>
+<text x="32" y="356" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">external_ids</text>
+<text x="238" y="356" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">jsonb</text>
+<rect x="320" y="30" width="260" height="156" rx="8" fill="#ffffff" stroke="#7a5a12" stroke-width="1.6"/>
+<path d="M320,60 L580,60" stroke="#7a5a12" stroke-width="1"/>
+<rect x="321" y="31" width="258" height="29" rx="7" fill="#f5ecd9"/>
+<text x="332" y="50" font-size="13.5" font-weight="700" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">product_model</text>
+<text x="332" y="80" font-size="11.5" font-weight="600" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">id</text>
+<text x="568" y="80" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">serial</text>
+<text x="332" y="99" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">manufacturer_id</text>
+<text x="568" y="99" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">→ manufacturer</text>
+<text x="332" y="118" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">category_id</text>
+<text x="568" y="118" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">→ category</text>
+<text x="332" y="137" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">slug</text>
+<text x="568" y="137" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">text</text>
+<text x="332" y="156" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">name</text>
+<text x="568" y="156" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">text</text>
+<text x="332" y="175" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">external_ids</text>
+<text x="568" y="175" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">jsonb</text>
+<rect x="660" y="30" width="250" height="137" rx="8" fill="#ffffff" stroke="#7a5a12" stroke-width="1.6"/>
+<path d="M660,60 L910,60" stroke="#7a5a12" stroke-width="1"/>
+<rect x="661" y="31" width="248" height="29" rx="7" fill="#f5ecd9"/>
+<text x="672" y="50" font-size="13.5" font-weight="700" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">product_variant</text>
+<text x="672" y="80" font-size="11.5" font-weight="600" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">id</text>
+<text x="898" y="80" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">serial</text>
+<text x="672" y="99" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">model_id</text>
+<text x="898" y="99" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">→ product_model</text>
+<text x="672" y="118" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">year</text>
+<text x="898" y="118" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">smallint</text>
+<text x="672" y="137" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">variant</text>
+<text x="898" y="137" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">text</text>
+<text x="672" y="156" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">attributes</text>
+<text x="898" y="156" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">jsonb</text>
+<rect x="320" y="270" width="340" height="346" rx="8" fill="#ffffff" stroke="#7a5a12" stroke-width="1.6"/>
+<path d="M320,300 L660,300" stroke="#7a5a12" stroke-width="1"/>
+<rect x="321" y="271" width="338" height="29" rx="7" fill="#f5ecd9"/>
+<text x="332" y="290" font-size="13.5" font-weight="700" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">resource</text>
+<text x="332" y="320" font-size="11.5" font-weight="600" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">id</text>
+<text x="648" y="320" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">serial</text>
+<text x="332" y="339" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">model_id</text>
+<text x="648" y="339" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">→ product_model</text>
+<text x="332" y="358" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">variant_id</text>
+<text x="648" y="358" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">→ product_variant</text>
+<text x="332" y="377" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">category_id</text>
+<text x="648" y="377" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">→ category</text>
+<text x="332" y="396" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">type</text>
+<text x="648" y="396" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">owners_manual … video</text>
+<text x="332" y="415" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">link_kind</text>
+<text x="648" y="415" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">direct | portal | search</text>
+<text x="332" y="434" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">title, url</text>
+<text x="648" y="434" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">text</text>
+<text x="332" y="453" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">file_format, language</text>
+<text x="648" y="453" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">text</text>
+<text x="332" y="472" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">source, external_id</text>
+<text x="648" y="472" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">text</text>
+<text x="332" y="491" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">is_official</text>
+<text x="648" y="491" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">bool</text>
+<text x="332" y="510" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">topic, sort_order</text>
+<text x="648" y="510" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">videos</text>
+<text x="332" y="529" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">author, license</text>
+<text x="648" y="529" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">videos</text>
+<text x="332" y="548" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">duration_seconds</text>
+<text x="648" y="548" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">int</text>
+<text x="332" y="567" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">published_on, thumbnail_url</text>
+<text x="648" y="567" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">videos</text>
+<text x="332" y="586" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">brands</text>
+<text x="648" y="586" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">text[]</text>
+<text x="332" y="605" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">last_checked, http_status</text>
+<text x="648" y="605" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">link check</text>
+<rect x="740" y="300" width="300" height="213" rx="8" fill="#ffffff" stroke="#5b3f99" stroke-width="1.6"/>
+<path d="M740,330 L1040,330" stroke="#5b3f99" stroke-width="1"/>
+<rect x="741" y="301" width="298" height="29" rx="7" fill="#efeaf7"/>
+<text x="752" y="320" font-size="13.5" font-weight="700" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">sync_snapshot</text>
+<text x="752" y="350" font-size="11.5" font-weight="600" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">id</text>
+<text x="1028" y="350" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">serial</text>
+<text x="752" y="369" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">version</text>
+<text x="1028" y="369" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">text, unique</text>
+<text x="752" y="388" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">sha256</text>
+<text x="1028" y="388" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">of the file</text>
+<text x="752" y="407" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">schema_version</text>
+<text x="1028" y="407" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">int</text>
+<text x="752" y="426" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">size_bytes</text>
+<text x="1028" y="426" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">int</text>
+<text x="752" y="445" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">counts</text>
+<text x="1028" y="445" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">jsonb</text>
+<text x="752" y="464" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">signature, key_id</text>
+<text x="1028" y="464" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">ed25519</text>
+<text x="752" y="483" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">created_at</text>
+<text x="1028" y="483" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">timestamptz</text>
+<text x="752" y="502" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">data</text>
+<text x="1028" y="502" font-size="11" font-weight="400" text-anchor="end" fill="#4a5056">bytea (gzip)</text>
+<path d="M250,70 L282,70 L282,100 L250,100" fill="none" stroke="#5a6066" stroke-width="1.6" marker-end="url(#head)"/>
+<text x="290" y="89" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">parent</text>
+<path d="M320,133 L250,133" fill="none" stroke="#5a6066" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M320,152 L300,152 L300,300 L250,300" fill="none" stroke="#5a6066" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M660,114 L580,114" fill="none" stroke="#5a6066" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M440,270 L440,190" fill="none" stroke="#5a6066" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M620,270 L620,240 L720,240 L720,166" fill="none" stroke="#5a6066" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M320,425 L8,425 L8,120 L20,120" fill="none" stroke="#5a6066" stroke-width="1.6" marker-end="url(#head)"/>
+<text x="150" y="418" font-size="11.5" font-weight="400" text-anchor="middle" fill="#1b1d1f" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">videos attach to a category</text>
+<rect x="20" y="450" width="270" height="136" rx="6" fill="#fffdf6" stroke="#d9cfae" stroke-width="1"/>
+<text x="30" y="467.0" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f">Every resource attaches to at least one</text>
+<text x="30" y="482.5" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f">of model, variant or category</text>
+<text x="30" y="498.0" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f">(CHECK num_nonnulls ≥ 1).</text>
+<text x="30" y="513.5" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f">Unique: (model, variant, url).</text>
+<text x="30" y="529.0" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f"></text>
+<text x="30" y="544.5" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f">model_search (view): flattened</text>
+<text x="30" y="560.0" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f">maker + model + category text for</text>
+<text x="30" y="575.5" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f">trigram search (pg_trgm, unaccent).</text>
+<rect x="740" y="528" width="300" height="58" rx="6" fill="#fffdf6" stroke="#d9cfae" stroke-width="1"/>
+<text x="750" y="545.0" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f">Standalone: one row per published</text>
+<text x="750" y="560.5" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f">catalog snapshot. Not in the snapshot</text>
+<text x="750" y="576.0" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f">itself; disks never receive it.</text>
+<text x="20" y="640" font-size="11.5" font-weight="400" text-anchor="start" fill="#4a5056">Arrows point from a reference to the row it refers to (many → one).</text>
+<rect x="20" y="657" width="14" height="14" rx="3" fill="#f5ecd9" stroke="#7a5a12" stroke-width="1.4"/>
+<text x="40" y="668" font-size="11.5" font-weight="400" text-anchor="start" fill="#4a5056">Catalog tables (copied to disks)</text>
+<rect x="258.8" y="657" width="14" height="14" rx="3" fill="#efeaf7" stroke="#5b3f99" stroke-width="1.4"/>
+<text x="278.8" y="668" font-size="11.5" font-weight="400" text-anchor="start" fill="#4a5056">Web-only (sync)</text>
+</svg>

@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1110" height="660" viewBox="0 0 1110 660" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" role="img">
+<title>Reparrot system architecture</title>
+<defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#5a6066"/></marker><marker id="tail" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#5a6066"/></marker></defs>
+<rect width="1110" height="660" fill="#ffffff"/>
+<rect x="20" y="70" width="160" height="70" rx="9" fill="#f3f3f1" stroke="#6b7075" stroke-width="1.6"/>
+<text x="100.0" y="100.75" font-size="14" font-weight="650" text-anchor="middle" fill="#1b1d1f">Visitor&#x27;s browser</text>
+<text x="100.0" y="122.25" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">reparrot.com</text>
+<rect x="230" y="70" width="150" height="70" rx="9" fill="#efeaf7" stroke="#5b3f99" stroke-width="1.6"/>
+<text x="305.0" y="100.75" font-size="14" font-weight="650" text-anchor="middle" fill="#1b1d1f">Cloudflare DNS</text>
+<text x="305.0" y="122.25" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">reparrot.com → Render</text>
+<rect x="440" y="40" width="300" height="150" rx="9" fill="#e2f0ea" stroke="#1f6f5c" stroke-width="1.6"/>
+<text x="590.0" y="86.0" font-size="14" font-weight="650" text-anchor="middle" fill="#1b1d1f">Reparrot web service</text>
+<text x="590.0" y="107.5" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">Render · mode = &quot;online&quot;</text>
+<text x="590.0" y="124.0" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">gunicorn → Flask (api/index.py)</text>
+<text x="590.0" y="140.5" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">UI: public/ (HTML, CSS, JS)</text>
+<text x="590.0" y="157.0" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">/api/*   /api/sync/*</text>
+<rect x="520" y="250" width="220" height="80" rx="9" fill="#f5ecd9" stroke="#7a5a12" stroke-width="1.6"/>
+<text x="630.0" y="277.5" font-size="14" font-weight="650" text-anchor="middle" fill="#1b1d1f">PostgreSQL 17 (Render)</text>
+<text x="630.0" y="299.0" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">catalog tables</text>
+<text x="630.0" y="315.5" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">sync_snapshot</text>
+<rect x="230" y="250" width="150" height="80" rx="9" fill="#efeaf7" stroke="#5b3f99" stroke-width="1.6"/>
+<text x="305.0" y="277.0" font-size="13" font-weight="650" text-anchor="middle" fill="#1b1d1f">GitHub Actions</text>
+<text x="305.0" y="298.5" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">nightly, 08:17 UTC</text>
+<text x="305.0" y="315.0" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">POST /api/sync/build</text>
+<rect x="840" y="40" width="240" height="170" rx="12" fill="none" stroke="#6b7075" stroke-width="1.2" stroke-dasharray="3 4"/>
+<text x="852" y="59" font-size="12" font-weight="650" text-anchor="start" fill="#6b7075">Content hosts (linked, not copied)</text>
+<rect x="855" y="70" width="210" height="58" rx="9" fill="#f3f3f1" stroke="#6b7075" stroke-width="1.6"/>
+<text x="960.0" y="94.75" font-size="14" font-weight="650" text-anchor="middle" fill="#1b1d1f">Publisher PDFs</text>
+<text x="960.0" y="116.25" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">e.g. assets.sipb.toyota.com</text>
+<rect x="855" y="140" width="210" height="58" rx="9" fill="#f3f3f1" stroke="#6b7075" stroke-width="1.6"/>
+<text x="960.0" y="164.75" font-size="14" font-weight="650" text-anchor="middle" fill="#1b1d1f">YouTube</text>
+<text x="960.0" y="186.25" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">Creative Commons how-to videos</text>
+<rect x="850" y="250" width="230" height="90" rx="9" fill="#f3f3f1" stroke="#6b7075" stroke-width="1.6"/>
+<text x="965.0" y="274.25" font-size="14" font-weight="650" text-anchor="middle" fill="#1b1d1f">Data sources</text>
+<text x="965.0" y="295.75" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">NHTSA vPIC (models, years)</text>
+<text x="965.0" y="312.25" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">toyota.com manuals API</text>
+<text x="965.0" y="328.75" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">CC video spreadsheet (CSV)</text>
+<rect x="850" y="385" width="230" height="90" rx="9" fill="#efeaf7" stroke="#5b3f99" stroke-width="1.6"/>
+<text x="965.0" y="409.25" font-size="14" font-weight="650" text-anchor="middle" fill="#1b1d1f">Admin scripts</text>
+<text x="965.0" y="430.75" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">seed_toyota.py</text>
+<text x="965.0" y="447.25" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">import_videos.py</text>
+<text x="965.0" y="463.75" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">build_snapshot.py</text>
+<rect x="230" y="480" width="510" height="140" rx="9" fill="#e4edf8" stroke="#2b5f9e" stroke-width="1.6"/>
+<text x="485.0" y="521.0" font-size="14" font-weight="650" text-anchor="middle" fill="#1b1d1f">Prepper Disk  ·  mode = &quot;device&quot;</text>
+<text x="485.0" y="542.5" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">Same Flask app and UI</text>
+<text x="485.0" y="559.0" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">Local PostgreSQL: a copy of the catalog</text>
+<text x="485.0" y="575.5" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">ManualStore: data/manuals/&lt;ab&gt;/&lt;sha256&gt;.pdf</text>
+<text x="485.0" y="592.0" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">/files/&lt;id&gt;: serve the stored PDF, or fetch it, keep it, serve it</text>
+<rect x="20" y="515" width="160" height="70" rx="9" fill="#f3f3f1" stroke="#6b7075" stroke-width="1.6"/>
+<text x="100.0" y="545.25" font-size="13" font-weight="650" text-anchor="middle" fill="#1b1d1f">Disk owner&#x27;s browser</text>
+<text x="100.0" y="566.75" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">local Wi-Fi / LAN</text>
+<path d="M105,70 L105,22 L960,22 L960,40" fill="none" stroke="#5a6066" stroke-width="1.6" marker-end="url(#head)"/>
+<text x="520" y="16" font-size="11.5" font-weight="400" text-anchor="middle" fill="#1b1d1f" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">opens manual PDFs and videos directly at the source</text>
+<path d="M180,105 L230,105" fill="none" stroke="#5a6066" stroke-width="1.6" marker-end="url(#head)"/>
+<text x="205" y="97" font-size="11.5" font-weight="400" text-anchor="middle" fill="#1b1d1f" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">HTTPS</text>
+<path d="M380,105 L440,105" fill="none" stroke="#5a6066" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M630,190 L630,250" fill="none" stroke="#5a6066" stroke-width="1.6" marker-start="url(#tail)" marker-end="url(#head)"/>
+<text x="640" y="224" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">SQL</text>
+<path d="M380,290 L410,290 L410,150 L440,150" fill="none" stroke="#5a6066" stroke-width="1.6" marker-end="url(#head)"/>
+<path d="M965,340 L965,385" fill="none" stroke="#5a6066" stroke-width="1.6" marker-end="url(#head)"/>
+<text x="975" y="367" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">fetch</text>
+<path d="M850,430 L680,430 L680,330" fill="none" stroke="#5a6066" stroke-width="1.6" marker-end="url(#head)"/>
+<text x="765" y="416" font-size="11.5" font-weight="400" text-anchor="middle" fill="#1b1d1f" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">upsert, then</text>
+<text x="765" y="431" font-size="11.5" font-weight="400" text-anchor="middle" fill="#1b1d1f" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">rebuild snapshot</text>
+<path d="M470,480 L470,190" fill="none" stroke="#5a6066" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#head)"/>
+<text x="480" y="372" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">catalog sync</text>
+<text x="480" y="387" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">GET /api/sync/*</text>
+<path d="M740,550 L1095,550 L1095,100 L1080,100" fill="none" stroke="#5a6066" stroke-width="1.6" marker-end="url(#head)"/>
+<text x="918" y="535" font-size="11.5" font-weight="400" text-anchor="middle" fill="#1b1d1f" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">downloads a manual the first</text>
+<text x="918" y="550" font-size="11.5" font-weight="400" text-anchor="middle" fill="#1b1d1f" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">time it&#x27;s opened, then keeps it</text>
+<path d="M180,550 L230,550" fill="none" stroke="#5a6066" stroke-width="1.6" marker-end="url(#head)"/>
+<rect x="20" y="639" width="14" height="14" rx="3" fill="#e2f0ea" stroke="#1f6f5c" stroke-width="1.4"/>
+<text x="40" y="650" font-size="11.5" font-weight="400" text-anchor="start" fill="#4a5056">Web (online mode)</text>
+<rect x="162.8" y="639" width="14" height="14" rx="3" fill="#e4edf8" stroke="#2b5f9e" stroke-width="1.4"/>
+<text x="182.8" y="650" font-size="11.5" font-weight="400" text-anchor="start" fill="#4a5056">Prepper Disk (device mode)</text>
+<rect x="363.20000000000005" y="639" width="14" height="14" rx="3" fill="#f5ecd9" stroke="#7a5a12" stroke-width="1.4"/>
+<text x="383.20000000000005" y="650" font-size="11.5" font-weight="400" text-anchor="start" fill="#4a5056">Database</text>
+<rect x="448.40000000000003" y="639" width="14" height="14" rx="3" fill="#efeaf7" stroke="#5b3f99" stroke-width="1.4"/>
+<text x="468.40000000000003" y="650" font-size="11.5" font-weight="400" text-anchor="start" fill="#4a5056">Infrastructure &amp; scripts</text>
+<rect x="636.0" y="639" width="14" height="14" rx="3" fill="#f3f3f1" stroke="#6b7075" stroke-width="1.4"/>
+<text x="656.0" y="650" font-size="11.5" font-weight="400" text-anchor="start" fill="#4a5056">Outside parties</text>
+<path d="M766.0,646 L792.0,646" stroke="#5a6066" stroke-width="1.6" stroke-dasharray="6 5"/>
+<text x="798.0" y="650" font-size="11.5" font-weight="400" text-anchor="start" fill="#4a5056">planned (disk-side client)</text>
+</svg>
