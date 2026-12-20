@@ -8,6 +8,9 @@ Find owner's manuals, service guides and how-to videos for automobiles, generato
 |---|---|
 | `db/schema.sql` | Postgres schema (idempotent — safe to re-run) + base category tree |
 | `scripts/seed_toyota.py` | Seeds Toyota models/years from NHTSA vPIC, then pulls **direct PDF links** (owner's manuals, quick reference, navigation, warranty) from the JSON endpoint behind toyota.com's Manuals & Warranties page |
+| `scripts/seed_honda.py` | Same for Honda: **direct PDF links** from the public calls behind Honda's Owner's Manuals page (mygarage.honda.com) |
+| `scripts/seed_audi.py` | Audi models/years from NHTSA; each year links to Audi's official manual site (no PDFs; see below) |
+| `scripts/_vehicle_seed.py` | Shared by the vehicle seeders: NHTSA lookup, idempotent writes, link check, snapshot rebuild |
 | `api/index.py` | Flask JSON API + `/files/<id>` (also serves `public/` in local dev). Vercel runs it as a Python function. |
 | `api/_config.py`, `api/_storage.py` | Config loader and on-device manual store (`_` = not a Vercel function) |
 | `config.toml` | Mode (online/device), database, device storage settings |
@@ -38,6 +41,27 @@ space-separated, e.g. `land cruiser`) returns publications with `contentLink` PD
 Hybrid-only years are filed under `<model> hv`, so the seeder queries both and merges. It's an undocumented
 endpoint, so it may change; re-running the seeder is safe — a model-year is only replaced when every lookup for
 it succeeded.
+
+### Honda manual source
+
+Honda's Owner's Manuals page on mygarage.honda.com is a Salesforce site. Without logging in, it calls two Apex
+actions (`POST /s/sfsites/aura`): `FindProductController.getProductChooserData` lists every year/model/trim with
+Honda's model code, and `OwnManualsApiController.getManualByModelIdAuto` (division `A`) returns a model-year's
+manuals, mostly direct PDFs on `content.services.honda.com`. One call covers every body style (Civic coupe,
+sedan, hatchback). Honda's names ("Civic Sedan") are matched to NHTSA's ("Civic") by leading words. The
+Salesforce app version (`fwuid`) is read from the live page on each run, because it changes when Honda deploys.
+Newer models also list an "Interactive Owner's Manual" web page, stored as a manufacturer-site link.
+
+### Audi
+
+Audi's manual site (ownersmanual.audi.com, model year 2008+) sits behind a CAPTCHA/anti-bot challenge, so
+Reparrot doesn't collect PDFs from it. Each Audi model-year links to that site, where the owner enters a VIN.
+These links can't be stored on a Prepper Disk.
+
+### NHTSA vPIC
+
+vPIC blocks bursts of requests (an "Access Denied" page for a while), so seeders query it one request at a time
+with backoff. Don't run several seeders at once.
 
 ## How-to videos
 
@@ -131,6 +155,8 @@ createdb reparrot
 psql reparrot -f db/schema.sql
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python scripts/seed_toyota.py          # ~6 min; 2 workers + backoff because toyota.com throttles bursts
+.venv/bin/python scripts/seed_honda.py           # Honda manuals (direct PDFs)
+.venv/bin/python scripts/seed_audi.py            # Audi models/years + links to Audi's manual site
 .venv/bin/python scripts/import_videos.py        # how-to videos from db/seed/cc_repair_videos.csv
 .venv/bin/python api/index.py                    # http://127.0.0.1:5055
 ```

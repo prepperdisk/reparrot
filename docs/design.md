@@ -2,7 +2,7 @@
 
 **Manuals, guides and videos to help you repair it.**
 
-Status: living document · Last updated: 2026-12-19 (device access) · Source: `docs/design.md` (PDF: `docs/Reparrot-Design.pdf`)
+Status: living document · Last updated: 2026-12-19 (Honda, Audi) · Source: `docs/design.md` (PDF: `docs/Reparrot-Design.pdf`)
 
 ## 1. Purpose and scope
 
@@ -18,8 +18,12 @@ The same software runs in two places:
 
 A disk keeps its catalog current by "phoning home" to the web version and downloading a snapshot (section 8).
 
-Current content: Toyota vehicles, model years 2000–2027 (48 models, 556 model-years, about 4,250 direct-PDF documents)
-and 46 Creative Commons repair videos across six appliance categories.
+Current content, model years 2000–2027:
+
+- **Toyota:** 48 models, 556 model-years, about 4,250 direct-PDF documents.
+- **Honda:** 21 models, 286 model-years, about 600 direct PDFs, plus links to Honda's interactive manuals.
+- **Audi:** 48 models, 511 model-years. These are links to Audi's manual site, not PDFs (section 5).
+- **Videos:** 46 Creative Commons repair videos across six appliance categories.
 
 ## 2. System overview
 
@@ -106,6 +110,25 @@ Schema changes are made in `db/schema.sql`, which is idempotent (`IF NOT EXISTS`
    never deletes good data.
 5. `--only` limits a run to certain models; `--check` samples links.
 
+**Honda (`scripts/seed_honda.py`).** Same NHTSA step. Honda's Owner's Manuals page (mygarage.honda.com) is a
+Salesforce site, and its public calls (no login) supply the rest:
+
+1. `FindProductController.getProductChooserData` lists every year, model and trim with Honda's model code.
+2. Honda's names ("Civic Sedan", "Civic Coupe") are matched to NHTSA's ("Civic") by leading words, longest
+   match winning.
+3. `OwnManualsApiController.getManualByModelIdAuto` returns a model-year's manuals for every body style, mostly
+   direct PDFs on `content.services.honda.com`. Newer models also list an "Interactive Owner's Manual" web
+   page, stored as a manufacturer-site link.
+4. The Salesforce app version is read from the live page on each run, because it changes when Honda deploys.
+
+**Audi (`scripts/seed_audi.py`).** Same NHTSA step. Audi's manual site (ownersmanual.audi.com, model year
+2008+) is protected by a CAPTCHA and anti-bot challenge, so Reparrot does not collect from it. Each model-year
+gets one manufacturer-site link there, where the owner enters a VIN. These can't be stored on a disk.
+
+**Shared code.** `scripts/_vehicle_seed.py` holds the NHTSA step, the idempotent write, the link check and
+the snapshot rebuild. A brand supplies only its document lookup. NHTSA blocks bursts, so it is queried one
+request at a time with backoff; don't run several seeders at once.
+
 **Videos (`scripts/import_videos.py`).**
 
 - Reads `db/seed/cc_repair_videos.csv` (category, topic, title, channel, url, video id, duration, published,
@@ -186,7 +209,7 @@ catalog is around 100 times bigger; a change feed could be added then behind the
 
 **When snapshots are built.**
 
-- At the end of `seed_toyota.py` and `import_videos.py`.
+- At the end of the vehicle seeders and `import_videos.py`.
 - Nightly by GitHub Actions at 08:17 UTC, which calls `POST /api/sync/build` and retries while a sleeping
   instance wakes up.
 - On the first manifest request if none exists.
@@ -311,7 +334,7 @@ needs it, then re-run seed or import scripts as needed. All of them are safe to 
 3. Local copies of videos for disks, with attribution kept alongside.
 4. More brands, and generators, which have no data yet.
 5. A periodic link checker that fills in `last_checked` and `http_status`.
-6. Batched writes in the Toyota seed. It currently writes in one long transaction at the end, which is slow over
+6. Batched writes in the vehicle seeders. It currently writes in one long transaction at the end, which is slow over
    the network.
 7. Optional: applying a snapshot from a USB stick, for disks that rarely go online.
 
