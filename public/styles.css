@@ -228,3 +228,7 @@ a.card.gtile { color: var(--ink); }
 a.card.gtile:hover { border-color: var(--accent); text-decoration: none; }
 .gtile ul li { display: block; color: var(--muted); font-size: 14px; }
 .gtile ul li.more { font-style: italic; }
+.gtile ul li { margin: 0 0 10px; padding: 0; line-height: 1.35; }
+.gtile ul li .gt { display: block; color: var(--ink); }
+.gtile ul li .gs { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.tag.pub { background: var(--accent-soft); color: var(--ink); }

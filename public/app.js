@@ -39,6 +39,12 @@ const years = (m) => m.min_year ? (m.min_year === m.max_year ? m.min_year : `${m
 const GUIDES = "guides";
 const isGuide = (m) => m.manufacturer_slug === GUIDES;
 const modelName = (m) => isGuide(m) ? m.model_name : `${m.manufacturer_name} ${m.model_name}`;
+// Guide titles end with their publisher, e.g. "Automotive Brakes (🪖 U.S. Army, 1941)": show it separately.
+// Only a trailing parenthesis that starts with an emoji counts, so "(MEP-003A)" stays in the title.
+const splitSource = (title) => {
+  const m = /\s*\(((?:\p{Extended_Pictographic})[^()]*)\)\s*$/u.exec(title || "");
+  return m ? [title.slice(0, m.index), m[1]] : [title, ""];
+};
 const modelHref = (m, y) => `#/p/${m.manufacturer_slug}/${m.model_slug}${y ? "/" + y : ""}`;
 const crumbs = (items) => `<nav class="crumbs" aria-label="Breadcrumb">${items.map(([href, label], i) =>
   (i ? '<span aria-hidden="true">›</span>' : "") + (href ? `<a href="${href}">${esc(label)}</a>` : `<span>${esc(label)}</span>`)
@@ -67,10 +73,12 @@ function resourceItem(r) {
 }
 
 function resourceLink(r) {
+  const [title, publisher] = splitSource(r.title);
   return `<a class="item" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">
     <span class="ico" aria-hidden="true">${TYPE_ICON[r.type] || "📄"}</span>
-    <span><div class="t">${esc(r.title)}</div>
-      <div class="m">${r.file_format ? `<span class="tag fmt">${esc(r.file_format)}</span>` : ""}
+    <span><div class="t">${esc(title)}</div>
+      <div class="m">${publisher ? `<span class="tag pub">${esc(publisher)}</span>` : ""}
+        ${r.file_format ? `<span class="tag fmt">${esc(r.file_format)}</span>` : ""}
         ${CONFIG.mode === "device" && r.link_kind === "direct" ? (r.stored
           ? '<span class="tag stored">On this device</span>'
           : `<span class="tag search">${CONFIG.fetch_missing ? "Downloads on first open" : "Not on this device"}</span>`) : ""}
@@ -161,7 +169,8 @@ async function home() {
       <span class="note">Free, public-domain U.S. Government publications</span></h2>
     <div class="grid">${guides.map((g) => `<a class="card gtile" href="${modelHref(g)}">
       <h3>${esc(g.model_name)}</h3><span class="count">${g.doc_count} documents</span>
-      <ul>${(g.titles || []).map((t) => `<li>${esc(t)}</li>`).join("")}${g.doc_count > (g.titles || []).length
+      <ul>${(g.titles || []).map((t) => { const [main, src] = splitSource(t);
+        return `<li><span class="gt">${esc(main)}</span>${src ? `<span class="gs">${esc(src)}</span>` : ""}</li>`; }).join("")}${g.doc_count > (g.titles || []).length
         ? `<li class="more">and ${g.doc_count - (g.titles || []).length} more</li>` : ""}</ul>
     </a>`).join("")}</div>` : ""}
     ${vids.length ? `<h2 class="vhead">${VBADGE}How-to repair videos <a class="more" href="#/videos">See all ›</a></h2>
@@ -408,7 +417,7 @@ function renderSuggest(d) {
     <a href="${modelHref(m, d.year)}"><span>${d.year ? d.year + " " : ""}${esc(modelName(m))}</span>
     <small>${esc(m.category_name)}</small></a></li>`).join("")
     + docs.map((r) => `<li role="option">
-    <a href="${modelHref(r)}"><span>📄 ${esc(r.title)}</span>
+    <a href="${modelHref(r)}"><span>📄 ${esc(splitSource(r.title)[0])}</span>
     <small>${esc(r.model_name)}</small></a></li>`).join("")
     + vids.map((v) => `<li role="option" class="vsug">
     <a href="${esc(v.url)}" target="_blank" rel="noopener noreferrer"><span>▶ ${esc(v.title)}</span>
