@@ -1,0 +1,12 @@
+[Unit]
+Description=Check for Reparrot catalog updates daily
+
+[Timer]
+OnBootSec=15min
+OnCalendar=daily
+# Spread clones out so a fleet of disks doesn't call home at the same moment
+RandomizedDelaySec=6h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

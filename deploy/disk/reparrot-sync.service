@@ -1,0 +1,13 @@
+[Unit]
+Description=Reparrot catalog update (phones home to the Reparrot website)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=reparrot
+Group=reparrot
+EnvironmentFile=/etc/reparrot/reparrot.env
+WorkingDirectory=@APP_DIR@
+ExecStart=@APP_DIR@/.venv/bin/python scripts/device_sync.py
+NoNewPrivileges=true

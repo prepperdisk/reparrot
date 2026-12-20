@@ -129,6 +129,29 @@ Pre-load a disk before it ships (skips files already stored; safe to interrupt a
 Rough sizes (Dec 2026): all Toyota PDFs ≈ 33 GB (owner's manuals + quick references 2015+ ≈ 21 GB); Honda
 ≈ 11 GB; Chevrolet ≈ 5.3 GB; GMC ≈ 2.5 GB.
 
+## Installing on a Prepper Disk
+
+```sh
+scripts/build_disk_package.sh            # -> dist/reparrot-disk-<version>.tar.gz (~50 KB)
+```
+
+Copy that to the disk (Raspberry Pi OS 64-bit Bookworm with nginx serving `/library/www/html`, and PostgreSQL
+and Python 3.11+ already installed; internet while installing, for pip and the first catalog download), then:
+
+```sh
+tar xzf reparrot-disk-*.tar.gz && cd reparrot-disk
+sudo ./install.sh                         # [--image-key image.key] [--preload none|recent|all] [--yes]
+```
+
+Reparrot is then at `http://<disk>/reparrot/`. Code goes in `/library/www/html/reparrot`, and data (manuals,
+uploads, the disk's identity) in `/library/reparrot-data`, outside the web root. Settings are in
+`/etc/reparrot/reparrot.env`. Services: `reparrot` (the app, behind nginx) and `reparrot-sync.timer` (daily
+catalog update). The installer asks whether to pre-load manuals: none, recent (owner's manuals and quick
+references 2015+, ~15 GB) or all (~62 GB); that runs in the background (`journalctl -fu reparrot-prefetch`).
+Re-run a newer package to upgrade; data and settings are kept. On the disk: `sudo
+/library/www/html/reparrot/tools/status.sh`, and `tools/uninstall.sh` (`--purge` also deletes data). Install
+on one master card, then clone it: each clone registers itself on first sync.
+
 ## Keeping the site private (pre-launch)
 
 Set `SITE_PASSWORD` on the Render web service to require a password for the whole site (a sign-in page at

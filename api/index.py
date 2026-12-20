@@ -1,10 +1,12 @@
 """Reparrot API. Runs locally (python api/index.py) and on Vercel's Python runtime (exports `app`)."""
+import hashlib
 import hmac
 import html
 import logging
 import os
 import re
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 import psycopg
@@ -25,6 +27,11 @@ STORE = ManualStore(CONFIG.storage_dir, CONFIG.max_file_bytes, CONFIG.download_t
     if CONFIG.device else None
 
 app = Flask(__name__, static_folder=None)
+if CONFIG.device:
+    # On a disk the app sits behind the disk's own nginx at a prefix such as /reparrot/; nginx passes it in
+    # X-Forwarded-Prefix so redirects and server-made pages point the right way. (Not trusted online.)
+    from werkzeug.middleware.proxy_fix import ProxyFix
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=0, x_prefix=1)
 if CONFIG.uploads:
     app.config["MAX_CONTENT_LENGTH"] = CONFIG.max_file_bytes + (1 << 20)  # file plus form fields
 
@@ -109,7 +116,7 @@ def present(resources: list[dict]) -> list[dict]:
         if CONFIG.device and storable(r):
             r["source_url"] = r["url"]
             r["stored"] = STORE.has(r["url"])
-            r["url"] = f"/files/{r['id']}"
+            r["url"] = f"files/{r['id']}"  # relative: the UI may live under a prefix like /reparrot/
     return resources
 
 
@@ -253,7 +260,7 @@ UPLOAD_TYPES = {"owners_manual": "Owner's Manual", "service_manual": "Service Ma
 def _upload_resource(u: dict) -> dict:
     """An upload shaped like a catalog resource, so the model page lists it with the others."""
     return {"id": f"u{u['id']}", "upload_id": u["id"], "type": u["type"], "link_kind": "direct",
-            "title": u["title"], "url": f"/files/upload/{u['id']}", "is_official": False,
+            "title": u["title"], "url": f"files/upload/{u['id']}", "is_official": False,
             "source": "Added on this disk", "language": None, "external_id": None, "file_format": "PDF",
             "stored": True, "owner": True, "size_bytes": u["size_bytes"]}
 
@@ -387,7 +394,7 @@ def _search_videos(tokens: list[str]) -> list[dict]:
 
 def _file_error(title: str, detail: str, status: int):
     page = f"""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{html.escape(title)}</title><link rel="stylesheet" href="/styles.css">
+<title>{html.escape(title)}</title><link rel="stylesheet" href="{request.script_root}/styles.css">
 <main class="wrap"><h1>{html.escape(title)}</h1><p class="sub">{html.escape(detail)}</p>
 <p><a href="javascript:history.back()">Go back</a></p></main>"""
     return page, status, {"Content-Type": "text/html; charset=utf-8"}
@@ -524,7 +531,7 @@ def sync_snapshot(name):
         row = q("SELECT version FROM sync_snapshot ORDER BY id DESC LIMIT 1", one=True)
         if not row:
             abort(404)
-        resp = redirect(f"/api/sync/snapshot/{row['version']}.json.gz")
+        resp = redirect(f"{request.script_root}/api/sync/snapshot/{row['version']}.json.gz")
         resp.cache_control.no_cache = True
         return resp
     m = SNAPSHOT_NAME.match(name)
@@ -583,7 +590,7 @@ def _site_gate():
         return None
     if request.path.startswith(("/api/", "/files/")):
         return jsonify({"error": "This site is private for now. Sign in first."}), 401
-    return redirect("/login")
+    return redirect(f"{request.script_root}/login")
 
 
 @app.after_request
@@ -596,7 +603,7 @@ def _site_noindex(resp):
 def _login_page(error: str = "", status: int = 200):
     page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
-<title>Reparrot — sign in</title><link rel="icon" href="/logo.svg">
+<title>Reparrot — sign in</title><link rel="icon" href="logo.svg">
 <style>
   :root {{ color-scheme: light dark; --bg:#f6f5f1; --card:#fff; --ink:#1b1d1f; --muted:#646a70; --line:#e3e1da;
            --accent:#1f6f5c; --accent-ink:#fff; --err:#b3261e; }}
@@ -614,8 +621,8 @@ def _login_page(error: str = "", status: int = 200):
   .err {{ color:var(--err); }}
   .tm {{ font-size:12px; text-align:center; margin-top:6px; }}
 </style></head><body>
-<form method="post" action="/login">
-  <div class="brand"><img src="/logo.svg" alt="" width="40" height="40"> Reparrot</div>
+<form method="post" action="login">
+  <div class="brand"><img src="logo.svg" alt="" width="40" height="40"> Reparrot</div>
   <p>This site isn't public yet. Enter the password to continue.</p>
   {f'<p class="err" role="alert">{html.escape(error)}</p>' if error else ""}
   <input type="password" name="password" placeholder="Password" aria-label="Password" autofocus required
@@ -629,14 +636,14 @@ def _login_page(error: str = "", status: int = 200):
 @app.get("/login")
 def login_form():
     if not CONFIG.site_password:
-        return redirect("/")
+        return redirect(f"{request.script_root}/")
     return _login_page()
 
 
 @app.post("/login")
 def login_submit():
     if not CONFIG.site_password:
-        return redirect("/")
+        return redirect(f"{request.script_root}/")
     # Every attempt counts, checked before the password, so guessing stops at the limit.
     bucket = "login:" + (_devices.hash_ip(_client_ip(), CONFIG.device_ip_salt) or "unknown")
     with psycopg.connect(CONFIG.database_url) as conn:
@@ -645,7 +652,7 @@ def login_submit():
         log.warning("Site sign-in blocked: %d tries this hour from one address", tries)
         return _login_page("Too many tries. Try again in an hour.", 429)
     if hmac.compare_digest(request.form.get("password", "").encode(), CONFIG.site_password.encode()):
-        resp = redirect("/")
+        resp = redirect(f"{request.script_root}/")
         resp.set_cookie(SITE_COOKIE, _site_token(), max_age=30 * 86400, httponly=True, samesite="Lax",
                         secure=request.is_secure or request.headers.get("X-Forwarded-Proto") == "https")
         return resp
@@ -654,14 +661,32 @@ def login_submit():
 
 
 # Static frontend (Vercel serves /public itself; this is for local dev)
+def _asset_version(name: str) -> str:
+    return hashlib.sha256((PUBLIC / name).read_bytes()).hexdigest()[:10]
+
+
+@lru_cache(maxsize=1)
+def _index_html() -> str:
+    """index.html with app.js and styles.css tagged by content hash. Browsers and Cloudflare may keep those
+    files for hours; a new tag after each change makes them fetch the new copy right away."""
+    page = (PUBLIC / "index.html").read_text()
+    for name in ("app.js", "styles.css"):
+        page = page.replace(f'"{name}"', f'"{name}?v={_asset_version(name)}"')
+    return page
+
+
 @app.get("/")
 @app.get("/<path:p>")
 def static_files(p="index.html"):
     if p.startswith(("api/", "files/")):
         abort(404)
-    if not (PUBLIC / p).is_file():
-        p = "index.html"
-    return send_from_directory(PUBLIC, p)
+    if not (PUBLIC / p).is_file() or p == "index.html":
+        # The page itself is never cached, so it always points at the current assets
+        return _index_html(), 200, {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache"}
+    resp = send_from_directory(PUBLIC, p)
+    if request.args.get("v"):
+        resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"  # versioned: safe to keep
+    return resp
 
 
 if __name__ == "__main__":

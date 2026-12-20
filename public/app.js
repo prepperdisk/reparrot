@@ -121,7 +121,7 @@ function modelGrid(models, { showMake = true } = {}) {
 
 // ---------- Views ----------
 async function home() {
-  const [cats, mfrs, vids] = await Promise.all([api("/api/categories"), api("/api/manufacturers"), api("/api/videos")]);
+  const [cats, mfrs, vids] = await Promise.all([api("api/categories"), api("api/manufacturers"), api("api/videos")]);
   document.title = "Reparrot — Manuals, guides & videos to help you repair it";
   app.innerHTML = `<section class="hero"><h1>Manuals, Guides, and Videos to help you Repair It!</h1>
     <p class="sub">For vehicles, generators and household appliances.</p></section>
@@ -146,7 +146,7 @@ async function home() {
 }
 
 async function categoryView(slug, filterMake) {
-  const c = await api(`/api/categories/${encodeURIComponent(slug)}`);
+  const c = await api(`api/categories/${encodeURIComponent(slug)}`);
   document.title = `${c.name} manuals — Reparrot`;
   // Brands in this category, with model counts (models arrive sorted by brand, then model)
   const makes = [];
@@ -187,7 +187,7 @@ async function categoryView(slug, filterMake) {
 }
 
 async function videosView(slug) {
-  const all = await api("/api/videos");
+  const all = await api("api/videos");
   const groups = slug ? all.filter((g) => g.slug === slug) : all;
   if (slug && !groups.length) throw new Error("Not found");
   const total = groups.reduce((n, g) => n + g.count, 0);
@@ -210,7 +210,7 @@ async function videosView(slug) {
 }
 
 async function brandView(slug) {
-  const m = await api(`/api/manufacturers/${encodeURIComponent(slug)}`);
+  const m = await api(`api/manufacturers/${encodeURIComponent(slug)}`);
   document.title = `${m.name} manuals — Reparrot`;
   const groups = Object.groupBy ? Object.groupBy(m.models, (x) => x.category_name)
     : m.models.reduce((a, x) => ((a[x.category_name] ||= []).push(x), a), {});
@@ -220,7 +220,7 @@ async function brandView(slug) {
 }
 
 async function productView(mfr, model, year) {
-  const m = await api(`/api/models/${encodeURIComponent(mfr)}/${encodeURIComponent(model)}`);
+  const m = await api(`api/models/${encodeURIComponent(mfr)}/${encodeURIComponent(model)}`);
   const v = m.variants.find((x) => String(x.year) === year) || m.variants[0];
   const label = `${v?.year ? v.year + " " : ""}${m.manufacturer_name} ${m.model_name}`;
   document.title = `${label} manuals — Reparrot`;
@@ -293,7 +293,7 @@ function wireUploads() {
     data.append("make", form.dataset.make); data.append("model", form.dataset.model);
     if (form.dataset.year) data.append("year", form.dataset.year);
     const xhr = new XMLHttpRequest();  // fetch() can't report upload progress
-    xhr.open("POST", "/api/uploads");
+    xhr.open("POST", "api/uploads");
     xhr.upload.onprogress = (ev) => { if (ev.lengthComputable) status.textContent = `Uploading… ${Math.round(100 * ev.loaded / ev.total)}%`; };
     xhr.onload = () => {
       if (xhr.status === 201) { status.textContent = "Added."; route(); return; }
@@ -307,14 +307,14 @@ function wireUploads() {
   }));
   app.querySelectorAll("button[data-del]").forEach((b) => b.addEventListener("click", async () => {
     if (!confirm("Remove this manual from the disk?")) return;
-    const r = await fetch(`/api/uploads/${b.dataset.del}`, { method: "DELETE" });
+    const r = await fetch(`api/uploads/${b.dataset.del}`, { method: "DELETE" });
     if (r.ok) route(); else alert("Couldn't remove it.");
   }));
 }
 
 async function searchView(q) {
   qInput.value = q;
-  const d = await api(`/api/search?q=${encodeURIComponent(q)}`);
+  const d = await api(`api/search?q=${encodeURIComponent(q)}`);
   document.title = `“${q}” — Reparrot`;
   const vids = d.videos || [];
   const n = d.results.length + vids.length;
@@ -348,7 +348,7 @@ async function route() {
   window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", route);
-api("/api/config").then((c) => {
+api("api/config").then((c) => {
   CONFIG = c;
   if (c.mode === "device") document.getElementById("modeBadge").hidden = false;
 }).catch(() => {}).finally(route);
@@ -374,7 +374,7 @@ qInput.addEventListener("input", () => {
   const v = qInput.value.trim();
   if (v.length < 2) return hideSuggest();
   timer = setTimeout(async () => {
-    try { active = -1; renderSuggest(await api(`/api/search?q=${encodeURIComponent(v)}`)); } catch { hideSuggest(); }
+    try { active = -1; renderSuggest(await api(`api/search?q=${encodeURIComponent(v)}`)); } catch { hideSuggest(); }
   }, 150);
 });
 qInput.addEventListener("keydown", (e) => {

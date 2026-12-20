@@ -1,0 +1,20 @@
+[Unit]
+Description=Reparrot (manuals and repair videos, on-device mode)
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+User=reparrot
+Group=reparrot
+EnvironmentFile=/etc/reparrot/reparrot.env
+WorkingDirectory=@APP_DIR@
+# Threads, so a manual downloading on first open doesn't hold up everyone else
+ExecStart=@APP_DIR@/.venv/bin/gunicorn --chdir api index:app --bind 127.0.0.1:@PORT@ --workers 2 --threads 4 --timeout 300
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

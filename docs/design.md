@@ -2,7 +2,7 @@
 
 **Manuals, guides and videos to help you repair it.**
 
-Status: living document · Last updated: 2026-12-19 (Chevrolet, GMC, owner uploads, catalog refresh, video look, site password) · Source: `docs/design.md` (PDF: `docs/Reparrot-Design.pdf`)
+Status: living document · Last updated: 2026-12-19 (Chevrolet, GMC, owner uploads, catalog refresh, video look, site password, disk installer) · Source: `docs/design.md` (PDF: `docs/Reparrot-Design.pdf`)
 
 ## 1. Purpose and scope
 
@@ -73,7 +73,7 @@ environment variable overrides it; Render runs online mode. A Prepper Disk ships
 | `[sync] manifest_per_hour`, `snapshot_per_day` | | `12`, `10` per device | online |
 | `[sync] registrations_per_ip_per_day`, `registrations_per_hour` | | `5`, `100` | online |
 | `[sync] server` | `REPARROT_SYNC_SERVER` | `https://reparrot.com` | device |
-| `[sync] image_key_file` | `REPARROT_IMAGE_KEY` | `data/device/image.key` (on the card, never in git) | device |
+| `[sync] image_key_file` | `REPARROT_IMAGE_KEY_FILE` (or `REPARROT_IMAGE_KEY`, the key itself) | `data/device/image.key` (on the card, never in git) | device |
 | `[sync] identity_dir` | `REPARROT_IDENTITY_DIR` | `data/device` | device |
 | `[sync] snapshot_public_key` | `REPARROT_SNAPSHOT_PUBLIC_KEY` | empty, so signatures aren't required | device |
 
@@ -312,6 +312,30 @@ Cloudflare's job (rate limiting and bot rules on `/api/*`).
 
 ## 9. Deployment and operations
 
+**Prepper Disk (device).** `scripts/build_disk_package.sh` builds `dist/reparrot-disk-<version>.tar.gz`
+(about 50 KB). On a disk with internet (Raspberry Pi OS 64-bit Bookworm, with nginx serving `/library/www/html`, PostgreSQL and
+Python already installed),
+`sudo ./install.sh` from the unpacked package:
+
+1. checks the PostgreSQL and Python 3.11+ already on the disk (running, with the `pg_trgm` and `unaccent`
+   extensions, and able to make a virtualenv), installs nothing from apt, and creates a `reparrot` system user;
+2. puts the code in `/library/www/html/reparrot` (with its virtualenv) and data in `/library/reparrot-data`
+   (manuals, owner uploads, device identity), which is outside the web root; settings go in
+   `/etc/reparrot/reparrot.env`;
+3. creates the `reparrot` database (owned by `reparrot`, peer authentication over the local socket; a superuser
+   adds the two extensions) and runs `db/schema.sql`;
+4. installs `reparrot.service` (gunicorn on 127.0.0.1:5055) and `reparrot-sync.timer` (daily, randomized by up to
+   6 hours so clones don't call home together);
+5. adds a `/reparrot/` location to nginx. On Internet-in-a-Box-style images it drops a file in `conf.d`, otherwise
+   it includes a snippet in the `/library/www/html` server block. nginx sends `X-Forwarded-Prefix`, which the
+   app trusts only in device mode, and the UI uses relative URLs. A change nginx rejects is undone;
+6. downloads the catalog, then optionally pre-loads manuals in the background (`reparrot-prefetch`): none,
+   owner's manuals and quick references from 2015 on (about 15 GB), or everything (about 62 GB).
+   A curated list of popular manuals is planned.
+
+Re-running it upgrades: code is replaced, while the database, data, settings and identity stay.
+`tools/status.sh` and `tools/uninstall.sh` (`--purge` removes data) are installed with the code.
+
 **Render (online).**
 
 - Web service on branch `main`. Build: `pip install -r requirements.txt`. Start:
@@ -325,6 +349,10 @@ Cloudflare's job (rate limiting and bot rules on `/api/*`).
 needs it, then re-run seed or import scripts as needed. All of them are safe to repeat.
 
 **Cloudflare.** reparrot.com is proxied by Cloudflare to the Render service (Render's custom-domain setup).
+
+- Cloudflare tells browsers to keep CSS and JS for hours, so the app serves `index.html` with `no-cache` and
+  loads `app.js?v=<hash>` and `styles.css?v=<hash>`. A new hash after every change means visitors get it on
+  their next page load.
 
 - A Transform Rule adds the `X-Reparrot-Origin` request header (value `CF_ORIGIN_SECRET`).
 - A rate-limiting rule on `/api/*` protects the public site.

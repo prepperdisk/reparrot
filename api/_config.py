@@ -34,7 +34,7 @@ class Config:
     registrations_per_hour: int
     # Device mode, sync client
     sync_server: str
-    image_key: str | None         # REPARROT_IMAGE_KEY, or the file at [sync] image_key_file
+    image_key: str | None         # REPARROT_IMAGE_KEY (the key itself), or the file at REPARROT_IMAGE_KEY_FILE / [sync] image_key_file
     snapshot_public_key: str | None  # if set, snapshots must carry a valid signature
     identity_dir: Path
 
@@ -75,7 +75,7 @@ def load() -> Config:
 
     identity_dir = rel(env.get("REPARROT_IDENTITY_DIR", sync.get("identity_dir", "data/device")))
     image_key = env.get("REPARROT_IMAGE_KEY")
-    key_file = rel(sync.get("image_key_file", "data/device/image.key"))
+    key_file = rel(env.get("REPARROT_IMAGE_KEY_FILE") or sync.get("image_key_file", "data/device/image.key"))
     if not image_key and key_file.is_file():
         image_key = key_file.read_text().strip()
     image_keys = [k.strip() for k in env.get("DEVICE_IMAGE_KEYS", "").split(",") if k.strip()]

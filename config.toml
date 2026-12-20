@@ -24,7 +24,7 @@ uploads = true                                   # [REPARROT_UPLOADS]
 # --- Device mode: how this disk keeps its catalog current (scripts/device_sync.py) ---
 server = "https://reparrot.com"                  # [REPARROT_SYNC_SERVER]
 # The shared key for this card image. It lives on the card, NEVER in git (this repo is public).
-image_key_file = "data/device/image.key"         # [REPARROT_IMAGE_KEY]
+image_key_file = "data/device/image.key"         # [REPARROT_IMAGE_KEY_FILE; or REPARROT_IMAGE_KEY = the key itself]
 identity_dir = "data/device"                     # this disk's key pair and token [REPARROT_IDENTITY_DIR]
 # Public key from scripts/sync_keygen.py. When set, unsigned or badly signed snapshots are refused.
 snapshot_public_key = ""                         # [REPARROT_SNAPSHOT_PUBLIC_KEY]
