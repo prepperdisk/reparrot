@@ -2,7 +2,7 @@
 
 **Manuals, guides and videos to help you repair it.**
 
-Status: living document · Last updated: 2026-12-19 (Chevrolet, GMC, owner uploads, catalog refresh, video look, site password, disk installer, caching) · Source: `docs/design.md` (PDF: `docs/Reparrot-Design.pdf`)
+Status: living document · Last updated: 2026-12-20 (Chevrolet, GMC, owner uploads, catalog refresh, video look, site password, disk installer, caching, public-domain guides) · Source: `docs/design.md` (PDF: `docs/Reparrot-Design.pdf`)
 
 ## 1. Purpose and scope
 
@@ -142,6 +142,21 @@ and GM model codes:
 **Audi (`scripts/seed_audi.py`).** Same NHTSA step. Audi's manual site (ownersmanual.audi.com, model year
 2008+) is protected by a CAPTCHA and anti-bot challenge, so Reparrot does not collect from it. Each model-year
 gets one manufacturer-site link there, where the owner enters a VIN. A disk can't fetch these, so it prompts the owner to upload their own copy (section 6).
+
+**Public-domain guides (`scripts/seed_public_guides.py`).** A hand-checked list of U.S. Government works,
+hung off two catalog brands, "U.S. Government" and "U.S. Military", as models without model years (their
+documents attach to the model):
+
+- Generator safety from CPSC, Ready.gov/FEMA, CDC and OSHA.
+- Military manuals for generators and field power (TM 5-685, FM 5-424, FM 3-34.480), tactical generators
+  (30 kW and 60 kW Tactical Quiet, 10 kW MEP-003A), and vehicle and engine maintenance (1940s War Department
+  TMs and a 1946 Navy diesel manual).
+- Post-1950 military manuals are included only if marked "Approved for public release; distribution is
+  unlimited". The 1940s War Department manuals predate that system and are published by GPO on govinfo.gov.
+- Sources allow scripted downloads (govinfo.gov, cpsc.gov, ready.gov, the UNT web archive of
+  armypubs.army.mil, archive.org), so disks can store copies. CDC and OSHA refuse them, so those two are
+  publisher-site links that disks don't try to store.
+- Re-running replaces each listed model's documents. `--check` tests every direct link.
 
 **Shared code.** `scripts/_vehicle_seed.py` holds the NHTSA step, the idempotent write, the link check and
 the snapshot rebuild. A brand supplies only its document lookup. NHTSA blocks bursts, so it is queried one

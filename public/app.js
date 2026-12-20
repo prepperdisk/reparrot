@@ -47,9 +47,9 @@ const TYPE_ORDER = ["owners_manual", "quick_start", "navigation_manual", "servic
 const TYPE_HEADING = { owners_manual: "Owner's manuals", quick_start: "Quick reference guides",
   navigation_manual: "Navigation & multimedia manuals", service_manual: "Service manuals",
   warranty: "Warranty & maintenance", wiring_diagram: "Wiring diagrams", parts_catalog: "Parts catalogs",
-  video: "Videos", other: "Other documents" };
+  video: "Videos", other: "Guides & other documents" };
 let CONFIG = { mode: "online" };
-const KIND_LABEL = { direct: "Direct link", portal: "Manufacturer site", search: "Search results" };
+const KIND_LABEL = { direct: "Direct link", portal: "Publisher's site", search: "Search results" };
 
 function resourceItem(r) {
   if (r.owner) return `<div class="item-wrap">${resourceLink(r)}
@@ -131,7 +131,7 @@ function modelGrid(models, { showMake = true } = {}) {
   if (!models.length) return `<p class="empty">No products here yet.</p>`;
   return `<div class="models">${models.map((m) => `<a class="model" href="${modelHref(m)}">
       <b>${showMake ? esc(m.manufacturer_name) + " " : ""}${esc(m.model_name)}</b>
-      <small>${esc(years(m))} · ${esc(m.category_name)}</small></a>`).join("")}</div>`;
+      <small>${esc([years(m), m.category_name].filter(Boolean).join(" · "))}</small></a>`).join("")}</div>`;
 }
 
 // ---------- Views ----------
@@ -241,12 +241,13 @@ async function productView(mfr, model, year) {
   document.title = `${label} manuals — Reparrot`;
   app.innerHTML = `${crumbs([["#/", "Home"], [`#/c/${m.category_slug}`, m.category_name],
       [`#/b/${m.manufacturer_slug}`, m.manufacturer_name], [null, m.model_name]])}
-    <h1>${esc(label)}</h1><p class="sub">${esc(m.category_name)} · ${m.variants.length} model years (${esc(years(m))})</p>
+    <h1>${esc(label)}</h1><p class="sub">${esc(m.category_name)} · ${m.variants.length
+      ? `${m.variants.length} model years (${esc(years(m))})` : `${m.resources.length} documents`}</p>
     ${m.variants.length > 1 ? `<h2>Model year</h2><div class="years">${m.variants.map((x) =>
       `<a class="chip ${x.id === v.id ? "on" : ""}" href="${modelHref(m, x.year)}">${x.year ?? esc(x.variant)}</a>`).join("")}</div>` : ""}
     ${CONFIG.uploads && v ? uploadBox(m, v, label) : ""}
-    ${groupedResources(v?.resources || [], v?.year)}
-    ${m.resources.length ? `<h2>For all ${esc(m.model_name)} years</h2><div class="res">${m.resources.map(resourceItem).join("")}</div>` : ""}`;
+    ${v ? groupedResources(v.resources, v.year) : groupedResources(m.resources)}
+    ${v && m.resources.length ? `<h2>For all ${esc(m.model_name)} years</h2><div class="res">${m.resources.map(resourceItem).join("")}</div>` : ""}`;
   if (CONFIG.uploads) wireUploads();
 }
 

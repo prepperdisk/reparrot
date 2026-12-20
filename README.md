@@ -11,6 +11,7 @@ Find owner's manuals, service guides and how-to videos for automobiles, generato
 | `scripts/seed_gm.py` | Same for Chevrolet and GMC: **direct PDF links** from the public search index behind GM's Manuals & Guides pages |
 | `scripts/seed_honda.py` | Same for Honda: **direct PDF links** from the public calls behind Honda's Owner's Manuals page (mygarage.honda.com) |
 | `scripts/seed_audi.py` | Audi models/years from NHTSA; each year links to Audi's official manual site (no PDFs; see below) |
+| `scripts/seed_public_guides.py` | Public-domain guides: generator safety (CPSC, Ready.gov/FEMA, CDC, OSHA) and U.S. military technical and field manuals. A hand-checked list; `--check` tests every link |
 | `scripts/_vehicle_seed.py` | Shared by the vehicle seeders: NHTSA lookup, idempotent writes, link check, snapshot rebuild |
 | `api/index.py` | Flask JSON API + `/files/<id>` (also serves `public/` in local dev). Vercel runs it as a Python function. |
 | `api/_config.py`, `api/_storage.py` | Config loader and on-device manual store (`_` = not a Vercel function) |
@@ -218,6 +219,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python scripts/seed_honda.py           # Honda manuals (direct PDFs)
 .venv/bin/python scripts/seed_gm.py              # Chevrolet + GMC manuals (direct PDFs); --make gmc for one
 .venv/bin/python scripts/seed_audi.py            # Audi models/years + links to Audi's manual site
+.venv/bin/python scripts/seed_public_guides.py   # generator safety + military manuals (public domain)
 .venv/bin/python scripts/import_videos.py        # how-to videos from db/seed/cc_repair_videos.csv
 .venv/bin/python api/index.py                    # http://127.0.0.1:5055
 ```
