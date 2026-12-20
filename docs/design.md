@@ -2,7 +2,7 @@
 
 **Manuals, guides and videos to help you repair it.**
 
-Status: living document · Last updated: 2026-12-20 (Chevrolet, GMC, owner uploads, catalog refresh, video look, site password, disk installer, caching, public-domain guides) · Source: `docs/design.md` (PDF: `docs/Reparrot-Design.pdf`)
+Status: living document · Last updated: 2026-12-20 (Chevrolet, GMC, owner uploads, catalog refresh, video look, site password, disk installer, caching, public-domain guides, Hyundai, Kia, Volkswagen) · Source: `docs/design.md` (PDF: `docs/Reparrot-Design.pdf`)
 
 ## 1. Purpose and scope
 
@@ -142,6 +142,22 @@ and GM model codes:
 **Audi (`scripts/seed_audi.py`).** Same NHTSA step. Audi's manual site (ownersmanual.audi.com, model year
 2008+) is protected by a CAPTCHA and anti-bot challenge, so Reparrot does not collect from it. Each model-year
 gets one manufacturer-site link there, where the owner enters a VIN. A disk can't fetch these, so it prompts the owner to upload their own copy (section 6).
+
+**Hyundai and Kia (`scripts/seed_hyundai.py`, `scripts/seed_kia.py`, shared `scripts/_hmg_manuals.py`).**
+Same NHTSA step. Both manual sites (ownersmanual.hyundai.com, ownersmanual.kia.com) run one app on a public
+JSON API, and their robots.txt allows crawling. For the U.S. (country `B28`, `en_US`) the scripts list the
+models, each model's years and project codes, then each year's manuals:
+
+- A direct PDF (`full_pdf/<code>/<year>/en_US`), or
+- an older PDF viewer whose PDF file name is read from the viewer's script, or
+- web pages only (many newer Kia years), stored as a publisher-site link that disks can't keep yet.
+
+Site names are matched to NHTSA's, ignoring powertrain suffixes (Hybrid, (P)HEV, Electric). Aliases cover
+export names (Kia Cerato → Forte, K9 → K900). Coverage is what the sites list, mostly 2014 on.
+First run: Hyundai 132 PDFs and 1 link; Kia 54 PDFs and 75 links.
+
+**Volkswagen (`scripts/seed_vw.py`).** Like Audi: VW of America shows manuals (2012 on) only by VIN on
+vw.com, so each model-year links there and disks prompt the owner to upload a copy.
 
 **Public-domain guides (`scripts/seed_public_guides.py`).** A hand-checked list of U.S. Government works,
 organized by topic under one catalog brand, "Guides & Field Manuals". It is marked `public_domain`, which

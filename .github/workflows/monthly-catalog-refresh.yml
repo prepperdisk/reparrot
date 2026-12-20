@@ -16,7 +16,7 @@ on:
     inputs:
       seeds:
         description: "Seeds to run (space-separated)"
-        default: "toyota honda gm audi"
+        default: "toyota honda gm hyundai kia audi vw"
 
 concurrency:
   group: catalog-refresh   # never two refreshes at once (NHTSA blocks bursts)
@@ -37,7 +37,7 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           SYNC_SIGNING_KEY: ${{ secrets.SYNC_SIGNING_KEY }}
-          SEEDS: ${{ inputs.seeds || 'toyota honda gm audi' }}
+          SEEDS: ${{ inputs.seeds || 'toyota honda gm hyundai kia audi vw' }}
         run: |
           if [ -z "$DATABASE_URL" ]; then
             echo "::notice::DATABASE_URL secret not set; skipping."
