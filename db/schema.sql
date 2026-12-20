@@ -1,5 +1,5 @@
 -- Reparrot: product manual & video directory
--- Schema version 5 (catalog tables unchanged since v4). Bump SCHEMA_VERSION in api/_sync.py whenever this file changes the catalog tables.
+-- Schema version 6 (catalog tables unchanged since v4). Bump SCHEMA_VERSION in api/_sync.py whenever this file changes the catalog tables.
 -- Hierarchy: category (tree) -> manufacturer -> product_model -> product_variant (year/trim/etc.) -> resources
 
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
@@ -222,3 +222,21 @@ CREATE TABLE IF NOT EXISTS sync_state (
     applied_at      timestamptz NOT NULL DEFAULT now(),
     source          text                           -- server URL, or 'file:<name>'
 );
+
+-- v6: manuals an owner adds on a Prepper Disk (device mode), e.g. an Audi manual downloaded by hand
+-- because Audi's site needs a CAPTCHA. Keyed by brand/model slugs and year rather than catalog ids,
+-- and kept out of sync snapshots, so a catalog update never removes them. Files live in
+-- <storage_dir>/uploads/<sha256>.pdf.
+CREATE TABLE IF NOT EXISTS owner_upload (
+    id                serial PRIMARY KEY,
+    manufacturer_slug text NOT NULL,
+    model_slug        text NOT NULL,
+    year              int,
+    type              resource_type NOT NULL DEFAULT 'owners_manual',
+    title             text NOT NULL,
+    original_name     text,
+    sha256            text NOT NULL,
+    size_bytes        bigint NOT NULL,
+    created_at        timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS owner_upload_model_idx ON owner_upload(manufacturer_slug, model_slug);

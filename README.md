@@ -8,6 +8,7 @@ Find owner's manuals, service guides and how-to videos for automobiles, generato
 |---|---|
 | `db/schema.sql` | Postgres schema (idempotent — safe to re-run) + base category tree |
 | `scripts/seed_toyota.py` | Seeds Toyota models/years from NHTSA vPIC, then pulls **direct PDF links** (owner's manuals, quick reference, navigation, warranty) from the JSON endpoint behind toyota.com's Manuals & Warranties page |
+| `scripts/seed_gm.py` | Same for Chevrolet and GMC: **direct PDF links** from the public search index behind GM's Manuals & Guides pages |
 | `scripts/seed_honda.py` | Same for Honda: **direct PDF links** from the public calls behind Honda's Owner's Manuals page (mygarage.honda.com) |
 | `scripts/seed_audi.py` | Audi models/years from NHTSA; each year links to Audi's official manual site (no PDFs; see below) |
 | `scripts/_vehicle_seed.py` | Shared by the vehicle seeders: NHTSA lookup, idempotent writes, link check, snapshot rebuild |
@@ -52,11 +53,24 @@ sedan, hatchback). Honda's names ("Civic Sedan") are matched to NHTSA's ("Civic"
 Salesforce app version (`fwuid`) is read from the live page on each run, because it changes when Honda deploys.
 Newer models also list an "Interactive Owner's Manual" web page, stored as a manufacturer-site link.
 
+### Chevrolet and GMC (GM) manual source
+
+The Manuals & Guides pages on chevrolet.com and gmc.com query a public search index
+(`contentdelivery.ext.gm.com/.../gma-public/select`, no login). Every PDF is tagged with its years, brands, a
+document kind (owner's manual, "Getting to Know Your" quick reference, infotainment, warranty) and GM model
+codes (`SILVERADO`, `SIERRA_HD`, `YUKON`). `seed_gm.py` sends one query per brand and year, one a second, and
+matches codes to NHTSA names: exact first (`SIERRA`), then base model (`SILVERADO_HD` goes to Silverado),
+then broader codes (`BOLT` goes to Bolt EV and Bolt EUV). A model with nothing of its own gets its base model's
+papers (Yukon XL gets Yukon's, which cover both). A few NHTSA names are mapped by hand (`S-10 Pickup` is `S10`).
+GM-wide inserts tagged with three or more brands are skipped. The index goes back to about 2000. Gaps are mostly
+models GM never sold in the US (Optra, Matiz, Onix) and manuals not yet published.
+
 ### Audi
 
 Audi's manual site (ownersmanual.audi.com, model year 2008+) sits behind a CAPTCHA/anti-bot challenge, so
 Reparrot doesn't collect PDFs from it. Each Audi model-year links to that site, where the owner enters a VIN.
-These links can't be stored on a Prepper Disk.
+Reparrot can't download these for a disk. Instead, on a Prepper Disk each Audi page prompts the owner to
+download their manual from Audi's site and upload it (see owner uploads below).
 
 ### NHTSA vPIC
 
@@ -96,6 +110,13 @@ Device settings live under `[device]`: `storage_dir` (default `data/manuals`), `
 hash of their source URL, so a guide shared by many models is kept once. Only URLs already in the
 database are ever downloaded.
 
+**Owner uploads (disk only).** With `[device] uploads = true` (the default; `REPARROT_UPLOADS`), owners can
+add their own PDF manuals from any model-year page. Pages with no downloadable PDF (every Audi year, and
+years a maker doesn't publish) show an "Add the manual for your …" prompt with steps; for Audi it explains
+the CAPTCHA and VIN. Uploads go to `<storage_dir>/uploads/`, are listed as "Added by you", can be removed,
+and survive catalog updates (table `owner_upload`, not part of sync snapshots). The public site never
+accepts uploads.
+
 Pre-load a disk before it ships (skips files already stored; safe to interrupt and re-run):
 
 ```sh
@@ -104,7 +125,8 @@ Pre-load a disk before it ships (skips files already stored; safe to interrupt a
 .venv/bin/python scripts/prefetch.py --make toyota --models camry rav4
 ```
 
-Rough sizes (Dec 2026): all Toyota PDFs ≈ 33 GB; owner's manuals + quick references 2015+ ≈ 21 GB.
+Rough sizes (Dec 2026): all Toyota PDFs ≈ 33 GB (owner's manuals + quick references 2015+ ≈ 21 GB); Honda
+≈ 11 GB; Chevrolet ≈ 5.3 GB; GMC ≈ 2.5 GB.
 
 ## Design document
 
@@ -156,6 +178,7 @@ psql reparrot -f db/schema.sql
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python scripts/seed_toyota.py          # ~6 min; 2 workers + backoff because toyota.com throttles bursts
 .venv/bin/python scripts/seed_honda.py           # Honda manuals (direct PDFs)
+.venv/bin/python scripts/seed_gm.py              # Chevrolet + GMC manuals (direct PDFs); --make gmc for one
 .venv/bin/python scripts/seed_audi.py            # Audi models/years + links to Audi's manual site
 .venv/bin/python scripts/import_videos.py        # how-to videos from db/seed/cc_repair_videos.csv
 .venv/bin/python api/index.py                    # http://127.0.0.1:5055

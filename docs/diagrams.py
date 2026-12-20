@@ -115,11 +115,11 @@ def architecture():
     s.box(520, 250, 220, 80, "PostgreSQL 17 (Render)", ["catalog tables", "sync_snapshot"], "data")
     s.box(230, 250, 150, 80, "GitHub Actions", ["nightly, 08:17 UTC", "`POST /api/sync/build"], "infra", size=13)
     s.group(840, 40, 240, 170, "Content hosts (linked, not copied)")
-    s.box(855, 70, 210, 58, "Publisher PDFs", ["Toyota, Honda (direct PDFs)"], "ext")
+    s.box(855, 70, 210, 58, "Publisher PDFs", ["Toyota, Honda, GM (direct PDFs)"], "ext")
     s.box(855, 140, 210, 58, "YouTube", ["Creative Commons how-to videos"], "ext")
     s.box(850, 250, 230, 90, "Data sources",
-          ["NHTSA vPIC (models, years)", "Toyota + Honda manual APIs", "CC video spreadsheet (CSV)"], "ext")
-    s.box(850, 385, 230, 90, "Admin scripts", ["`seed_toyota|honda|audi.py", "`import_videos.py", "`build_snapshot.py"], "infra")
+          ["NHTSA vPIC (models, years)", "Toyota, Honda, GM manual APIs", "CC video spreadsheet (CSV)"], "ext")
+    s.box(850, 385, 230, 90, "Admin scripts", ["`seed_toyota|honda|gm|audi.py", "`import_videos.py", "`build_snapshot.py"], "infra")
     s.box(230, 480, 510, 140, 'Prepper Disk  ·  mode = "device"',
           ["Same Flask app and UI", "Local PostgreSQL: a copy of the catalog",
            "ManualStore: data/manuals/<ab>/<sha256>.pdf",

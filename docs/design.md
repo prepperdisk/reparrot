@@ -2,7 +2,7 @@
 
 **Manuals, guides and videos to help you repair it.**
 
-Status: living document · Last updated: 2026-12-19 (Honda, Audi) · Source: `docs/design.md` (PDF: `docs/Reparrot-Design.pdf`)
+Status: living document · Last updated: 2026-12-19 (Honda, Audi, Chevrolet, GMC, owner uploads) · Source: `docs/design.md` (PDF: `docs/Reparrot-Design.pdf`)
 
 ## 1. Purpose and scope
 
@@ -22,6 +22,8 @@ Current content, model years 2000–2027:
 
 - **Toyota:** 48 models, 556 model-years, about 4,250 direct-PDF documents.
 - **Honda:** 21 models, 286 model-years, about 600 direct PDFs, plus links to Honda's interactive manuals.
+- **Chevrolet:** 60 models, 545 model-years, about 1,450 direct PDFs.
+- **GMC:** 18 models, 220 model-years, about 740 direct PDFs.
 - **Audi:** 48 models, 511 model-years. These are links to Audi's manual site, not PDFs (section 5).
 - **Videos:** 46 Creative Commons repair videos across six appliance categories.
 
@@ -59,7 +61,8 @@ environment variable overrides it; Render runs online mode. A Prepper Disk ships
 | `[database] url` | `DATABASE_URL` | `postgresql://localhost/reparrot` | both |
 | `[device] storage_dir` | `REPARROT_STORAGE_DIR` | `data/manuals` | device |
 | `[device] fetch_missing` | `REPARROT_FETCH_MISSING` | `true` | device |
-| `[device] max_file_mb` | | `250` | device |
+| `[device] max_file_mb` | | `250` (downloads and uploads) | device |
+| `[device] uploads` | `REPARROT_UPLOADS` | `true` | device (always off online) |
 | `[device] download_timeout_s` | | `180` | device |
 | (secret, env only) | `SYNC_BUILD_TOKEN` | unset, so build endpoint is off | online |
 | (secret, env only) | `SYNC_SIGNING_KEY` | unset, so snapshots are unsigned | online |
@@ -93,9 +96,11 @@ committed by mistake.
 - **model_search** (view) flattens maker + model + category into one lower-cased search text with trigram indexes.
 - **sync_snapshot**, **device** and **rate_counter** are web-only bookkeeping for disk updates and device
   access (section 8). **sync_state** is disk-only: which snapshot the local catalog came from.
+- **owner_upload** is disk-only: manuals an owner added by hand (section 6). Rows name the brand, model and year
+  by slug rather than by catalog id and are not part of snapshots, so a catalog update never touches them.
 
 Schema changes are made in `db/schema.sql`, which is idempotent (`IF NOT EXISTS`, guarded `ALTER`s) and run with
-`psql -f`. The schema is at version 5 (catalog tables unchanged since 4). Bump `SCHEMA_VERSION` in `api/_sync.py` when catalog tables change.
+`psql -f`. The schema is at version 6 (catalog tables unchanged since 4). Bump `SCHEMA_VERSION` in `api/_sync.py` when catalog tables change.
 
 ## 5. Data ingestion
 
@@ -121,9 +126,19 @@ Salesforce site, and its public calls (no login) supply the rest:
    page, stored as a manufacturer-site link.
 4. The Salesforce app version is read from the live page on each run, because it changes when Honda deploys.
 
+**Chevrolet and GMC (`scripts/seed_gm.py`).** Same NHTSA step. The Manuals & Guides pages on chevrolet.com
+and gmc.com query a public search index (no login) in which every PDF carries years, brands, a document kind
+and GM model codes:
+
+1. One query per brand and year, one request a second, returns every document for that year.
+2. Model codes are matched to NHTSA names: exact (`SIERRA`), then base model (`SILVERADO_HD` to Silverado),
+   then broader codes (`BOLT` to Bolt EV and Bolt EUV). A few names are mapped by hand (`S-10 Pickup` is `S10`).
+3. A model with no documents of its own gets its base model's (Yukon XL gets Yukon's, which cover both).
+4. GM-wide inserts tagged with three or more brands are skipped, as are medium-duty papers on pickup pages.
+
 **Audi (`scripts/seed_audi.py`).** Same NHTSA step. Audi's manual site (ownersmanual.audi.com, model year
 2008+) is protected by a CAPTCHA and anti-bot challenge, so Reparrot does not collect from it. Each model-year
-gets one manufacturer-site link there, where the owner enters a VIN. These can't be stored on a disk.
+gets one manufacturer-site link there, where the owner enters a VIN. A disk can't fetch these, so it prompts the owner to upload their own copy (section 6).
 
 **Shared code.** `scripts/_vehicle_seed.py` holds the NHTSA step, the idempotent write, the link check and
 the snapshot rebuild. A brand supplies only its document lookup. NHTSA blocks bursts, so it is queried one
@@ -167,6 +182,22 @@ The type-ahead mixes models and videos.
 - Downloads are capped in size, must start with `%PDF-`, are written to a temporary file and renamed into
   place, and are de-duplicated with a per-URL lock (8 simultaneous opens produce one download).
 
+### Owner uploads (disk only)
+
+Some manuals can't be downloaded automatically. Audi's site needs a CAPTCHA and a VIN, and some years have no
+public PDF at all. On a disk, the owner can add the manual themselves:
+
+- Model-year pages with no storable PDF show an **"Add the manual for your …"** box: why it's missing (for Audi,
+  the CAPTCHA), the steps (open the maker's site when online, download the PDF), and an upload form. Pages
+  that already have a PDF offer the same form, folded away.
+- `POST /api/uploads` takes the PDF with brand, model, year, title and type. The year must be in the catalog,
+  the file must start with `%PDF-` and fit within `max_file_mb`. It's written to a temporary file and renamed
+  into `<storage_dir>/uploads/<sha256>.pdf`, so identical files are kept once.
+- Uploads are listed with the model-year's other documents, marked "Added by you", and can be removed. The
+  file is deleted when nothing else refers to it.
+- Uploads are a disk feature only. The public site never accepts them, which avoids moderation and copyright
+  questions; the endpoints return 404 there.
+
 **Videos** link to YouTube. Making local copies for disks is on the roadmap.
 
 ## 7. API
@@ -174,13 +205,15 @@ The type-ahead mixes models and videos.
 | Method and path | Purpose |
 |---|---|
 | `GET /api/health` | Status, mode, database host, model and resource counts (Render health check) |
-| `GET /api/config` | Mode, and `fetch_missing` on a disk (the UI shows a mode badge) |
+| `GET /api/config` | Mode, and `fetch_missing` and `uploads` on a disk (the UI shows a mode badge) |
 | `GET /api/categories`, `GET /api/categories/<slug>` | Category tree with counts; a category's brands, models and videos |
 | `GET /api/manufacturers`, `GET /api/manufacturers/<slug>` | Brands; a brand's models |
 | `GET /api/models/<maker>/<model>` | A model's years and resources (with `stored` flags on a disk) |
 | `GET /api/search?q=` | Matching models and videos |
 | `GET /api/videos` | All videos grouped by category and topic |
 | `GET /files/<id>` | Online: redirect to the source. Device: the flow in section 6 |
+| `POST /api/uploads`, `DELETE /api/uploads/<id>` | Add or remove an owner's manual (device, uploads on) |
+| `GET /files/upload/<id>` | Serve an owner's upload (device, uploads on) |
 | `GET /api/devices/challenge` | Short-lived, server-signed registration nonce (online, device access on) |
 | `POST /api/devices/register` | Register a disk; returns `{device_id, token}` (online, device access on) |
 | `GET /api/sync/manifest` | Latest snapshot description; ETag, so `304` when unchanged. Device token required when access is on |
@@ -320,9 +353,14 @@ needs it, then re-run seed or import scripts as needed. All of them are safe to 
 - **This repository is public.** Image keys, tokens and signing keys must never be committed.
 - **No open proxy.** Device mode fetches only URLs that are already in the catalog, as direct PDFs, with size
   and content checks.
+- **Owner uploads** exist only on a disk, whose web UI is reachable only on the disk's own network. They're
+  checked as PDFs and size-limited, stored under content-hash names (never the uploaded file name), and
+  served with a PDF content type.
 - **Secrets** live only in environment variables (Render, GitHub secrets), never in `config.toml` or git.
 - **Content.**
     - Manuals stay the publisher's. Online mode links to them; a disk keeps a copy for its owner's offline use.
+    - Where a publisher blocks automated access (Audi's CAPTCHA), Reparrot doesn't get around it. It links to the
+    site, and on a disk the owner can download their own manual and upload it.
     - Videos are Creative Commons Attribution (verified on each video's page) and credited by channel.
     - Before making local video copies, re-check licenses. One video (Don Bishop's dryer thermostat) has a
     description that contradicts its CC BY label.

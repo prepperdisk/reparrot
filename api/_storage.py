@@ -19,6 +19,10 @@ class FetchError(Exception):
     pass
 
 
+class UploadError(Exception):
+    pass
+
+
 class ManualStore:
     def __init__(self, root: Path, max_bytes: int, timeout_s: float):
         self.root = root
@@ -35,6 +39,39 @@ class ManualStore:
         if not ext or len(ext) > 6:
             ext = ".bin"
         return self.root / digest[:2] / f"{digest}{ext}"
+
+    def upload_path(self, sha256: str) -> Path:
+        return self.root / "uploads" / f"{sha256}.pdf"
+
+    def save_upload(self, stream) -> tuple[str, int]:
+        """Store an owner-uploaded PDF from a file-like stream. Returns (sha256, size).
+        Same checks as downloads: PDF header, size limit, atomic write; identical files are kept once."""
+        folder = self.root / "uploads"
+        folder.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=folder, suffix=".part")
+        digest, size, first = hashlib.sha256(), 0, b""
+        try:
+            with os.fdopen(fd, "wb") as out:
+                while chunk := stream.read(1 << 16):
+                    if not first:
+                        first = chunk[:5]
+                    size += len(chunk)
+                    if size > self.max_bytes:
+                        raise UploadError(f"That file is larger than {self.max_bytes // 2**20} MB.")
+                    digest.update(chunk)
+                    out.write(chunk)
+            if first != b"%PDF-":
+                raise UploadError("That file isn't a PDF.")
+            sha = digest.hexdigest()
+            dest = self.upload_path(sha)
+            if dest.is_file():
+                os.unlink(tmp)
+            else:
+                os.replace(tmp, dest)
+            return sha, size
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
 
     def has(self, url: str) -> bool:
         return self.path_for(url).is_file()

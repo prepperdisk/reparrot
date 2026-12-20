@@ -67,8 +67,10 @@ def fetch_nhtsa(make: str, year: int, vtype: str) -> list[dict]:
     return body.get("Results", [])
 
 
-def parse_args(description: str) -> argparse.Namespace:
-    ap = argparse.ArgumentParser(description=description)
+def parse_args(description: str, extra: Callable[[argparse.ArgumentParser], None] | None = None) -> argparse.Namespace:
+    ap = argparse.ArgumentParser(description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
+    if extra:
+        extra(ap)
     ap.add_argument("--from", dest="y0", type=int, default=2000)
     ap.add_argument("--to", dest="y1", type=int, default=2027)
     ap.add_argument("--workers", type=int, default=2)

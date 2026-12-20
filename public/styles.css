@@ -78,7 +78,7 @@ h2 { font-size: 18px; margin: 28px 0 12px; }
   background: var(--accent-soft); color: var(--accent); font-size: 18px; }
 .item .t { font-weight: 600; }
 .item .m { font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
-.tag { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.tag { flex: none; font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
 .tag.fmt { background: var(--ink); color: var(--bg); font-weight: 600; letter-spacing: .02em; }
 .tag.stored { background: var(--accent); color: var(--accent-ink); }
 .mode-badge { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
@@ -141,3 +141,29 @@ h3.brandhead { display: flex; align-items: baseline; gap: 10px; margin: 22px 0 1
 h3.brandhead .count { font-weight: 400; color: var(--muted); font-size: 14px; }
 h3.brandhead .more { margin-left: auto; font-size: 14px; font-weight: 500; }
 .card p.brands { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+
+/* Owner uploads (Prepper Disk) */
+.upload.prompt { background: var(--warn-soft); border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 20px 18px; margin: 18px 0; }
+.upload.prompt h2 { margin-top: 14px; }
+.upload.prompt ol { margin: 8px 0 14px; padding-left: 22px; }
+.upload.prompt li { margin: 4px 0; }
+details.upload { margin: 16px 0; border: 1px dashed var(--line); border-radius: var(--radius); padding: 10px 16px; }
+details.upload summary { cursor: pointer; color: var(--accent); font-weight: 500; }
+details.upload[open] summary { margin-bottom: 12px; }
+.upform { display: grid; gap: 10px; max-width: 560px; }
+.upform label { display: grid; gap: 4px; font-size: 14px; color: var(--muted); }
+.upform input[type=text], .upform select { font: inherit; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--ink); }
+.upform input[type=file] { font: inherit; color: var(--ink); }
+.upform .uprow { display: flex; align-items: center; gap: 12px; }
+.upform button { font: inherit; font-weight: 600; padding: 9px 16px; border-radius: 8px; border: 0; background: var(--accent);
+  color: var(--accent-ink); cursor: pointer; }
+.upform button:disabled { opacity: .6; cursor: default; }
+.upform .upstatus { font-size: 14px; color: var(--muted); }
+.upform small { color: var(--muted); }
+.item-wrap { position: relative; }
+.item-wrap .item { padding-right: 110px; }
+.item-wrap .del { position: absolute; right: 44px; top: 50%; transform: translateY(-50%); font: inherit; font-size: 13px;
+  padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); cursor: pointer; }
+.item-wrap .del:hover { color: var(--ink); }
+.tag.owner { background: var(--accent-soft); color: var(--accent); }

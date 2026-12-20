@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 import _config  # noqa: E402
 import _devices  # noqa: E402
 import _sync  # noqa: E402
-from _storage import FetchError, ManualStore  # noqa: E402
+from _storage import FetchError, ManualStore, UploadError  # noqa: E402
 
 PUBLIC = Path(__file__).resolve().parent.parent / "public"
 CONFIG = _config.load()
@@ -25,6 +25,8 @@ STORE = ManualStore(CONFIG.storage_dir, CONFIG.max_file_bytes, CONFIG.download_t
     if CONFIG.device else None
 
 app = Flask(__name__, static_folder=None)
+if CONFIG.uploads:
+    app.config["MAX_CONTENT_LENGTH"] = CONFIG.max_file_bytes + (1 << 20)  # file plus form fields
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("reparrot")
@@ -69,6 +71,10 @@ _startup_db_check()
 def handle_error(e):
     """Log every unexpected error with its traceback; give the browser a readable reason."""
     if isinstance(e, HTTPException):
+        if request.path.startswith("/api/") and e.code != 404:
+            msg = (f"That file is larger than {CONFIG.max_file_bytes // 2**20} MB." if e.code == 413
+                   else e.description)
+            return jsonify({"error": msg}), e.code
         return e
     log.exception("Error handling %s %s", request.method, request.path)
     if isinstance(e, psycopg.OperationalError):
@@ -119,7 +125,8 @@ def health():
 
 @app.get("/api/config")
 def config():
-    return jsonify({"mode": CONFIG.mode, "fetch_missing": CONFIG.fetch_missing if CONFIG.device else None})
+    return jsonify({"mode": CONFIG.mode, "fetch_missing": CONFIG.fetch_missing if CONFIG.device else None,
+                    "uploads": CONFIG.uploads, "max_upload_mb": CONFIG.max_file_bytes // 2**20})
 
 
 VIDEO_COLS = """r.id, r.title, r.url, r.external_id, r.topic, r.description, r.author, r.license,
@@ -223,8 +230,100 @@ def model(mfr, model):
     present(res)
     for v in variants:
         v["resources"] = [r for r in res if r["variant_id"] == v["id"]]
+    if CONFIG.uploads:
+        try:
+            ups = q("""SELECT id, year, type, title, size_bytes, created_at FROM owner_upload
+                       WHERE manufacturer_slug = %s AND model_slug = %s ORDER BY created_at""", (mfr, model))
+        except psycopg.errors.UndefinedTable:  # disk updated without re-running db/schema.sql
+            log.warning("owner_upload table missing; run db/schema.sql to enable owner uploads")
+            ups = []
+        for v in variants:
+            v["resources"] += [_upload_resource(u) for u in ups if u["year"] == v["year"]]
     m["variants"] = variants
     return jsonify(m)
+
+
+# ---------- Owner uploads (device mode): manuals added by hand on a Prepper Disk ----------
+UPLOAD_TYPES = {"owners_manual": "Owner's Manual", "service_manual": "Service Manual",
+                "quick_start": "Quick Reference Guide", "navigation_manual": "Navigation & Multimedia Manual",
+                "warranty": "Warranty Guide", "wiring_diagram": "Wiring Diagram", "parts_catalog": "Parts Catalog",
+                "other": "Document"}  # type -> default title suffix
+
+
+def _upload_resource(u: dict) -> dict:
+    """An upload shaped like a catalog resource, so the model page lists it with the others."""
+    return {"id": f"u{u['id']}", "upload_id": u["id"], "type": u["type"], "link_kind": "direct",
+            "title": u["title"], "url": f"/files/upload/{u['id']}", "is_official": False,
+            "source": "Added on this disk", "language": None, "external_id": None, "file_format": "PDF",
+            "stored": True, "owner": True, "size_bytes": u["size_bytes"]}
+
+
+def _uploads_only():
+    if not CONFIG.uploads:
+        abort(404)
+
+
+@app.post("/api/uploads")
+def upload_create():
+    _uploads_only()
+    if not q("SELECT to_regclass('owner_upload') AS t", one=True)["t"]:
+        return jsonify({"error": "This disk's database needs an update before it can take uploads "
+                                 "(run db/schema.sql)."}), 503
+    f = request.files.get("file")
+    make, model_slug = request.form.get("make", ""), request.form.get("model", "")
+    year = request.form.get("year") or None
+    utype = request.form.get("type") or "owners_manual"
+    if not f or not f.filename:
+        return jsonify({"error": "Choose a PDF file to upload."}), 400
+    if utype not in UPLOAD_TYPES:
+        return jsonify({"error": "Unknown document type."}), 400
+    m = q("""SELECT ms.manufacturer_name, ms.model_name, ms.model_id FROM model_search ms
+             WHERE manufacturer_slug = %s AND model_slug = %s""", (make, model_slug), one=True)
+    if not m:
+        return jsonify({"error": "Unknown model."}), 404
+    if year is not None:
+        try:
+            year = int(year)
+        except ValueError:
+            return jsonify({"error": "Bad year."}), 400
+        if not q("SELECT 1 FROM product_variant WHERE model_id = %s AND year = %s",
+                 (m["model_id"], year), one=True):
+            return jsonify({"error": "That model year isn't in the catalog."}), 404
+    title = (request.form.get("title") or "").strip()[:200] or \
+        f"{year or ''} {m['manufacturer_name']} {m['model_name']} {UPLOAD_TYPES[utype]}".strip()
+    try:
+        sha, size = STORE.save_upload(f.stream)
+    except UploadError as e:
+        return jsonify({"error": str(e)}), 400
+    row = q("""INSERT INTO owner_upload (manufacturer_slug, model_slug, year, type, title, original_name,
+                                         sha256, size_bytes)
+               VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id, year, type, title, size_bytes, created_at""",
+            (make, model_slug, year, utype, title, f.filename[:200], sha, size), one=True)
+    log.info("Owner upload #%s: %s (%d KB)", row["id"], title, size // 1024)
+    return jsonify(_upload_resource(row)), 201
+
+
+@app.delete("/api/uploads/<int:uid>")
+def upload_delete(uid):
+    _uploads_only()
+    row = q("DELETE FROM owner_upload WHERE id = %s RETURNING sha256", (uid,), one=True)
+    if not row:
+        abort(404)
+    if not q("SELECT 1 FROM owner_upload WHERE sha256 = %s LIMIT 1", (row["sha256"],), one=True):
+        STORE.upload_path(row["sha256"]).unlink(missing_ok=True)  # last reference to this file
+    return jsonify({"deleted": uid})
+
+
+@app.get("/files/upload/<int:uid>")
+def upload_file(uid):
+    _uploads_only()
+    row = q("SELECT sha256, title FROM owner_upload WHERE id = %s", (uid,), one=True)
+    path = STORE.upload_path(row["sha256"]) if row else None
+    if not path or not path.is_file():
+        abort(404)
+    name = re.sub(r"[^A-Za-z0-9 ._-]+", "", row["title"]).strip() or f"manual-{uid}"
+    return send_file(path, mimetype="application/pdf", download_name=f"{name}.pdf", as_attachment=False,
+                     conditional=True, max_age=3600)
 
 
 @app.get("/api/search")

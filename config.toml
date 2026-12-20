@@ -14,8 +14,11 @@ url = "postgresql://localhost/reparrot"          # [DATABASE_URL]
 storage_dir = "data/manuals"                     # [REPARROT_STORAGE_DIR]
 # Download manuals that aren't stored yet when someone opens them. Set false for a strictly offline disk.
 fetch_missing = true                             # [REPARROT_FETCH_MISSING]
-max_file_mb = 250
+max_file_mb = 250                                # also the limit for owner uploads
 download_timeout_s = 180
+# Let owners add their own manuals (e.g. one downloaded by hand from a site Reparrot can't fetch from,
+# like Audi's). Device mode only: the public site never accepts uploads.
+uploads = true                                   # [REPARROT_UPLOADS]
 
 [sync]
 # --- Device mode: how this disk keeps its catalog current (scripts/device_sync.py) ---

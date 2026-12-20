@@ -37,6 +37,12 @@ let CONFIG = { mode: "online" };
 const KIND_LABEL = { direct: "Direct link", portal: "Manufacturer site", search: "Search results" };
 
 function resourceItem(r) {
+  if (r.owner) return `<div class="item-wrap">${resourceLink(r)}
+    <button class="del" type="button" data-del="${r.upload_id}" title="Remove this upload from the disk">Remove</button></div>`;
+  return resourceLink(r);
+}
+
+function resourceLink(r) {
   return `<a class="item" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">
     <span class="ico" aria-hidden="true">${TYPE_ICON[r.type] || "📄"}</span>
     <span><div class="t">${esc(r.title)}</div>
@@ -45,6 +51,7 @@ function resourceItem(r) {
           ? '<span class="tag stored">On this device</span>'
           : `<span class="tag search">${CONFIG.fetch_missing ? "Downloads on first open" : "Not on this device"}</span>`) : ""}
         ${r.link_kind !== "direct" ? `<span class="tag ${r.link_kind === "search" ? "search" : ""}">${KIND_LABEL[r.link_kind]}</span>` : ""}
+        ${r.owner ? '<span class="tag owner">Added by you</span>' : ""}
         ${r.is_official ? '<span class="tag">Official</span>' : ""}
         ${r.external_id ? `<span>${esc(r.external_id)}</span>` : ""}
         ${r.source ? `<span>${esc(r.source)}</span>` : ""}</div></span>
@@ -211,8 +218,87 @@ async function productView(mfr, model, year) {
     <h1>${esc(label)}</h1><p class="sub">${esc(m.category_name)} · ${m.variants.length} model years (${esc(years(m))})</p>
     ${m.variants.length > 1 ? `<h2>Model year</h2><div class="years">${m.variants.map((x) =>
       `<a class="chip ${x.id === v.id ? "on" : ""}" href="${modelHref(m, x.year)}">${x.year ?? esc(x.variant)}</a>`).join("")}</div>` : ""}
+    ${CONFIG.uploads && v ? uploadBox(m, v, label) : ""}
     ${groupedResources(v?.resources || [], v?.year)}
     ${m.resources.length ? `<h2>For all ${esc(m.model_name)} years</h2><div class="res">${m.resources.map(resourceItem).join("")}</div>` : ""}`;
+  if (CONFIG.uploads) wireUploads();
+}
+
+// ---------- Owner uploads (Prepper Disk only) ----------
+// Brands whose manuals Reparrot can't download for you, and why.
+const UPLOAD_HINT = {
+  audi: { why: "Audi's manual site asks you to pass a security check (a CAPTCHA) and enter your VIN, so Reparrot can't download Audi manuals for you.",
+          step: "complete the security check, and enter your car's VIN" },
+};
+const UPLOAD_TYPES = ["owners_manual", "quick_start", "service_manual", "navigation_manual", "warranty",
+  "wiring_diagram", "parts_catalog", "other"];
+const UPLOAD_TITLE = { owners_manual: "Owner's Manual", service_manual: "Service Manual", quick_start: "Quick Reference Guide",
+  navigation_manual: "Navigation & Multimedia Manual", warranty: "Warranty Guide", wiring_diagram: "Wiring Diagram",
+  parts_catalog: "Parts Catalog", other: "Document" };
+
+function uploadBox(m, v, label) {
+  const docs = (v.resources || []).filter((r) => r.type !== "video");
+  const hasPdf = docs.some((r) => r.link_kind === "direct" && (r.file_format || "").toUpperCase() === "PDF");
+  const portal = docs.find((r) => r.link_kind === "portal");
+  const hint = UPLOAD_HINT[m.manufacturer_slug] || {};
+  const form = `<form class="upform" data-make="${esc(m.manufacturer_slug)}" data-model="${esc(m.model_slug)}" data-year="${v.year ?? ""}" data-label="${esc(label)}">
+      <label class="file">PDF file <input type="file" name="file" accept="application/pdf,.pdf" required></label>
+      <label>Title <input type="text" name="title" maxlength="200" value="${esc(`${label} Owner's Manual`)}"></label>
+      <label>Type <select name="type">${UPLOAD_TYPES.map((t) =>
+        `<option value="${t}">${esc(TYPE_LABEL[t])}</option>`).join("")}</select></label>
+      <div class="uprow"><button type="submit">Upload to this disk</button>
+        <span class="upstatus" role="status"></span></div>
+      <small>PDF only, up to ${CONFIG.max_upload_mb} MB. It stays on this disk, including after catalog updates.</small>
+    </form>`;
+  if (hasPdf) return `<details class="upload"><summary>Have another manual for this ${esc(m.model_name)}? Add it to this disk</summary>${form}</details>`;
+  const site = portal ? `<a href="${esc(portal.source_url || portal.url)}" target="_blank" rel="noopener noreferrer">${esc(m.manufacturer_name)}'s manual site</a>`
+    : `${esc(m.manufacturer_name)}'s owner website`;
+  return `<section class="upload prompt">
+    <h2>Add the manual for your ${esc(label)}</h2>
+    <p>${hint.why ? esc(hint.why) + " " : `This disk doesn't have a downloadable manual for the ${esc(label)}. `}You can download it yourself and add it here; it then works offline like any other manual on this disk.</p>
+    <ol><li>When you have internet, open ${site}${hint.step ? `, ${esc(hint.step)}` : ""}.</li>
+      <li>Download the owner's manual PDF.</li>
+      <li>Come back to this page on the disk's network and upload it below.</li></ol>
+    ${form}</section>`;
+}
+
+function wireUploads() {
+  app.querySelectorAll("form.upform").forEach((form) => {
+    // The suggested title follows the type until the owner edits it
+    const { title, type } = form.elements;  // not form.title: that's the form's own title attribute
+    let auto = title.value;
+    type.addEventListener("change", () => {
+      if (title.value === auto) title.value = auto = `${form.dataset.label} ${UPLOAD_TITLE[type.value]}`;
+    });
+  });
+  app.querySelectorAll("form.upform").forEach((form) => form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const status = form.querySelector(".upstatus");
+    const btn = form.querySelector("button");
+    const file = form.elements.file.files[0];
+    if (!file) return;
+    if (file.size > CONFIG.max_upload_mb * 1048576) { status.textContent = `That file is larger than ${CONFIG.max_upload_mb} MB.`; return; }
+    const data = new FormData(form);
+    data.append("make", form.dataset.make); data.append("model", form.dataset.model);
+    if (form.dataset.year) data.append("year", form.dataset.year);
+    const xhr = new XMLHttpRequest();  // fetch() can't report upload progress
+    xhr.open("POST", "/api/uploads");
+    xhr.upload.onprogress = (ev) => { if (ev.lengthComputable) status.textContent = `Uploading… ${Math.round(100 * ev.loaded / ev.total)}%`; };
+    xhr.onload = () => {
+      if (xhr.status === 201) { status.textContent = "Added."; route(); return; }
+      let msg = `Upload failed (${xhr.status}).`;
+      try { msg = JSON.parse(xhr.responseText).error || msg; } catch {}
+      status.textContent = msg; btn.disabled = false;
+    };
+    xhr.onerror = () => { status.textContent = "Upload failed: couldn't reach the disk."; btn.disabled = false; };
+    btn.disabled = true; status.textContent = "Uploading…";
+    xhr.send(data);
+  }));
+  app.querySelectorAll("button[data-del]").forEach((b) => b.addEventListener("click", async () => {
+    if (!confirm("Remove this manual from the disk?")) return;
+    const r = await fetch(`/api/uploads/${b.dataset.del}`, { method: "DELETE" });
+    if (r.ok) route(); else alert("Couldn't remove it.");
+  }));
 }
 
 async function searchView(q) {
