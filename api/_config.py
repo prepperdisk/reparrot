@@ -20,6 +20,9 @@ class Config:
     max_file_bytes: int
     download_timeout_s: float
     uploads: bool                 # device mode: owners can add their own manuals ([device] uploads)
+    cache: bool                   # cache catalog API responses ([cache] enabled; default on online, off on disks)
+    cache_ttl_s: int              # how long a cached response is used ([cache] ttl_s)
+    cache_max_entries: int        # per worker process ([cache] max_entries)
     # Online mode, sync: secrets come from the environment only, never config.toml
     sync_signing_key: str | None  # SYNC_SIGNING_KEY: base64 ed25519 private key (scripts/sync_keygen.py)
     sync_build_token: str | None  # SYNC_BUILD_TOKEN: bearer token for POST /api/sync/build
@@ -67,6 +70,12 @@ def load() -> Config:
         storage = path.parent / storage
 
     fetch = env.get("REPARROT_FETCH_MISSING")
+    cache = raw.get("cache", {})
+    cache_on = cache.get("enabled", "auto")
+    if "REPARROT_CACHE" in env:
+        cache_on = env["REPARROT_CACHE"]
+    # "auto": on for the website; off on a disk, whose pages show live "On this device" and upload state
+    cache_on = (mode == "online") if str(cache_on).lower() == "auto" else _bool(str(cache_on))
     sync = raw.get("sync", {})
 
     def rel(p: str) -> Path:
@@ -87,6 +96,9 @@ def load() -> Config:
         max_file_bytes=int(dev.get("max_file_mb", 250)) * 1024 * 1024,
         download_timeout_s=float(dev.get("download_timeout_s", 180)),
         # Owner uploads exist only on a disk; the public site never accepts uploads.
+        cache=cache_on,
+        cache_ttl_s=int(env.get("REPARROT_CACHE_TTL", cache.get("ttl_s", 300))),
+        cache_max_entries=int(cache.get("max_entries", 2000)),
         uploads=mode == "device" and (_bool(env["REPARROT_UPLOADS"]) if "REPARROT_UPLOADS" in env
                                       else bool(dev.get("uploads", True))),
         sync_signing_key=env.get("SYNC_SIGNING_KEY") or None,

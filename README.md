@@ -152,6 +152,13 @@ Re-run a newer package to upgrade; data and settings are kept. On the disk: `sud
 /library/www/html/reparrot/tools/status.sh`, and `tools/uninstall.sh` (`--purge` also deletes data). Install
 on one master card, then clone it: each clone registers itself on first sync.
 
+## Caching
+
+`[cache]` in `config.toml` (`REPARROT_CACHE`, `REPARROT_CACHE_TTL`): catalog API responses are kept in memory
+and in the browser for `ttl_s` (default 5 minutes). It's on for the website by default and off on Prepper Disks
+(`enabled = "auto"`). New data from the seed scripts appears within `ttl_s`. `/api/health` shows cache hits and
+misses.
+
 ## Keeping the site private (pre-launch)
 
 Set `SITE_PASSWORD` on the Render web service to require a password for the whole site (a sign-in page at

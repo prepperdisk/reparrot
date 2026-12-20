@@ -2,7 +2,7 @@
 
 **Manuals, guides and videos to help you repair it.**
 
-Status: living document · Last updated: 2026-12-19 (Chevrolet, GMC, owner uploads, catalog refresh, video look, site password, disk installer) · Source: `docs/design.md` (PDF: `docs/Reparrot-Design.pdf`)
+Status: living document · Last updated: 2026-12-19 (Chevrolet, GMC, owner uploads, catalog refresh, video look, site password, disk installer, caching) · Source: `docs/design.md` (PDF: `docs/Reparrot-Design.pdf`)
 
 ## 1. Purpose and scope
 
@@ -66,6 +66,8 @@ environment variable overrides it; Render runs online mode. A Prepper Disk ships
 | `[device] download_timeout_s` | | `180` | device |
 | (secret, env only) | `SYNC_BUILD_TOKEN` | unset, so build endpoint is off | online |
 | (secret, env only) | `SYNC_SIGNING_KEY` | unset, so snapshots are unsigned | online |
+| `[cache] enabled` | `REPARROT_CACHE` | `auto` (on online, off on a disk) | both |
+| `[cache] ttl_s` | `REPARROT_CACHE_TTL` | `300` | both |
 | (secret, env only) | `SITE_PASSWORD` | unset, so the site is public | both |
 | (secret, env only) | `DEVICE_IMAGE_KEYS` | unset, so sync is open and registration is off | online |
 | (secret, env only) | `CF_ORIGIN_SECRET` | unset, so `CF-Connecting-IP` is trusted as is | online |
@@ -349,6 +351,21 @@ Re-running it upgrades: code is replaced, while the database, data, settings and
 needs it, then re-run seed or import scripts as needed. All of them are safe to repeat.
 
 **Cloudflare.** reparrot.com is proxied by Cloudflare to the Render service (Render's custom-domain setup).
+
+**Caching.** With `[cache]` on (the website's default):
+
+- Catalog API responses (categories, brands, models, search, videos) are kept in each worker's memory for
+  `ttl_s` (5 minutes), in a capped LRU. Seed writes therefore show within 5 minutes. `/api/health` reports
+  hits and misses.
+- They're sent `Cache-Control: private, max-age=ttl_s`: the browser may reuse them, Cloudflare may not (that
+  matters while `SITE_PASSWORD` is on).
+- The UI keeps responses for the same time, so pages already seen open instantly.
+- It's off on disks, whose pages show live "On this device" and upload state. If turned on there, uploads,
+  removals and new downloads clear it.
+- Always on: database connections come from a pool (`psycopg-pool`) instead of being opened per query, and
+  the UI keeps the current page up while the next loads, dimming it only after 250 ms. A slow earlier page
+  can't overwrite a newer one.
+- At launch, once the password is off, Cloudflare edge caching of `/api/*` GETs is the next step for volume.
 
 - Cloudflare tells browsers to keep CSS and JS for hours, so the app serves `index.html` with `no-cache` and
   loads `app.js?v=<hash>` and `styles.css?v=<hash>`. A new hash after every change means visitors get it on

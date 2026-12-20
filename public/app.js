@@ -5,14 +5,29 @@ const suggest = document.getElementById("suggest");
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// Responses are kept for as long as the server says they're fresh (CONFIG.cache_s; 0 on a Prepper Disk),
+// so going back to a page is instant.
+const LOADER = `<div class="loader" role="status"><img src="logo.svg" alt="" width="96" height="96"><span class="shadow"></span><p>Loading…</p></div>`;
+const memo = new Map();
+const STALE = new Error("stale");  // a newer navigation started; this result is no longer wanted
+let navSeq = 0;
 const api = async (path) => {
+  const ttl = (CONFIG.cache_s || 0) * 1000, seq = navSeq;
+  const hit = memo.get(path);
+  if (ttl && hit && hit.until > Date.now()) return hit.value;
   const r = await fetch(path);
   if (!r.ok) {
     let detail = "";
     try { detail = (await r.json()).error || ""; } catch {}
     throw new Error(r.status === 404 ? "Not found" : detail || `Request failed (${r.status})`);
   }
-  return r.json();
+  const value = await r.json();
+  if (ttl) {
+    memo.set(path, { until: Date.now() + ttl, value });
+    if (memo.size > 300) memo.delete(memo.keys().next().value);  // oldest first
+  }
+  if (seq !== navSeq) throw STALE;
+  return value;
 };
 const years = (m) => m.min_year ? (m.min_year === m.max_year ? m.min_year : `${m.min_year}–${m.max_year}`) : "";
 const modelHref = (m, y) => `#/p/${m.manufacturer_slug}/${m.model_slug}${y ? "/" + y : ""}`;
@@ -296,7 +311,7 @@ function wireUploads() {
     xhr.open("POST", "api/uploads");
     xhr.upload.onprogress = (ev) => { if (ev.lengthComputable) status.textContent = `Uploading… ${Math.round(100 * ev.loaded / ev.total)}%`; };
     xhr.onload = () => {
-      if (xhr.status === 201) { status.textContent = "Added."; route(); return; }
+      if (xhr.status === 201) { status.textContent = "Added."; memo.clear(); route(); return; }
       let msg = `Upload failed (${xhr.status}).`;
       try { msg = JSON.parse(xhr.responseText).error || msg; } catch {}
       status.textContent = msg; btn.disabled = false;
@@ -308,7 +323,7 @@ function wireUploads() {
   app.querySelectorAll("button[data-del]").forEach((b) => b.addEventListener("click", async () => {
     if (!confirm("Remove this manual from the disk?")) return;
     const r = await fetch(`api/uploads/${b.dataset.del}`, { method: "DELETE" });
-    if (r.ok) route(); else alert("Couldn't remove it.");
+    if (r.ok) { memo.clear(); route(); } else alert("Couldn't remove it.");
   }));
 }
 
@@ -333,7 +348,10 @@ async function route() {
   const hash = location.hash.slice(1) || "/";
   const [path, qs] = hash.split("?");
   const parts = path.split("/").filter(Boolean).map(decodeURIComponent);
-  app.innerHTML = '<p class="loading">Loading…</p>';
+  const seq = ++navSeq;
+  // Keep the current page up while the next one loads; dim it only if that takes a moment
+  if (!app.children.length) app.innerHTML = LOADER;
+  const busy = setTimeout(() => app.classList.add("busy"), 250);
   try {
     if (!parts.length) await home();
     else if (parts[0] === "c") await categoryView(parts[1], parts[2]);
@@ -343,9 +361,13 @@ async function route() {
     else if (parts[0] === "videos") await videosView(parts[1]);
     else throw new Error("Not found");
   } catch (e) {
+    if (e === STALE || seq !== navSeq) return;
     app.innerHTML = `<h1>${esc(e.message)}</h1><p><a href="#/">Back to home</a></p>`;
+  } finally {
+    clearTimeout(busy);
+    if (seq === navSeq) app.classList.remove("busy");
   }
-  window.scrollTo(0, 0);
+  if (seq === navSeq) window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", route);
 api("api/config").then((c) => {

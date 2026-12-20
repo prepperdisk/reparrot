@@ -20,6 +20,14 @@ download_timeout_s = 180
 # like Audi's). Device mode only: the public site never accepts uploads.
 uploads = true                                   # [REPARROT_UPLOADS]
 
+[cache]
+# Catalog API responses (categories, brands, models, search, videos) are kept in memory for ttl_s seconds and
+# browsers may reuse them for as long. Data written by the seed scripts shows up within ttl_s.
+# "auto" = on for the website, off on a Prepper Disk (its pages show live download and upload state).
+enabled = "auto"                                 # auto | true | false [REPARROT_CACHE]
+ttl_s = 300                                      # [REPARROT_CACHE_TTL]
+max_entries = 2000                               # per worker process; least recently used dropped first
+
 [sync]
 # --- Device mode: how this disk keeps its catalog current (scripts/device_sync.py) ---
 server = "https://reparrot.com"                  # [REPARROT_SYNC_SERVER]

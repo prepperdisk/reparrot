@@ -6,11 +6,15 @@ import logging
 import os
 import re
 import sys
-from functools import lru_cache
+import threading
+import time
+from collections import OrderedDict
+from functools import lru_cache, wraps
 from pathlib import Path
 
 import psycopg
-from flask import Flask, abort, jsonify, redirect, request, send_file, send_from_directory
+from psycopg_pool import ConnectionPool
+from flask import Flask, abort, jsonify, make_response, redirect, request, send_file, send_from_directory
 from psycopg.conninfo import conninfo_to_dict
 from psycopg.rows import dict_row
 from werkzeug.exceptions import HTTPException
@@ -93,10 +97,91 @@ def handle_error(e):
     return jsonify({"error": msg}), status
 
 
+# Connections are kept open and reused (opening one to a hosted database costs more than most queries).
+# Opened on first use, so the app still starts, and reports clearly, when the database is down.
+_pool = ConnectionPool(CONFIG.database_url, min_size=1, max_size=8, open=False, timeout=10,
+                       kwargs={"row_factory": dict_row}, check=ConnectionPool.check_connection,
+                       max_idle=300, name="reparrot")
+_pool_lock = threading.Lock()
+
+
+def _db():
+    if _pool.closed:
+        with _pool_lock:
+            if _pool.closed:
+                _pool.open(wait=False)
+    return _pool.connection()
+
+
 def q(sql: str, params=(), one=False):
-    with psycopg.connect(CONFIG.database_url, row_factory=dict_row) as conn:
+    with _db() as conn:
         rows = conn.execute(sql, params).fetchall()
     return (rows[0] if rows else None) if one else rows
+
+
+# ---------- Response cache ([cache] in config.toml; on for the website, off on disks by default) ----------
+class _TTLCache:
+    """Per-process LRU of finished JSON responses. Entries expire after ttl seconds, so data the seed
+    scripts write straight into the database appears within ttl without telling the app."""
+
+    def __init__(self, ttl: int, max_entries: int):
+        self.ttl, self.max = ttl, max_entries
+        self._d: OrderedDict[str, tuple[float, bytes]] = OrderedDict()
+        self._lock = threading.Lock()
+        self.hits = self.misses = 0
+
+    def get(self, key: str) -> bytes | None:
+        with self._lock:
+            hit = self._d.get(key)
+            if hit and hit[0] > time.monotonic():
+                self._d.move_to_end(key)
+                self.hits += 1
+                return hit[1]
+            self._d.pop(key, None)
+            self.misses += 1
+            return None
+
+    def put(self, key: str, body: bytes) -> None:
+        with self._lock:
+            self._d[key] = (time.monotonic() + self.ttl, body)
+            self._d.move_to_end(key)
+            while len(self._d) > self.max:
+                self._d.popitem(last=False)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._d.clear()
+
+
+CACHE = _TTLCache(CONFIG.cache_ttl_s, CONFIG.cache_max_entries) if CONFIG.cache else None
+
+
+def cache_clear() -> None:
+    """After changes the app makes itself (owner uploads, a newly stored manual), so pages show them now."""
+    if CACHE is not None:
+        CACHE.clear()
+
+
+def cached(view):
+    """Cache a catalog GET by its full path and query. Browsers may reuse it for the same time; "private",
+    so a shared cache such as Cloudflare never hands a password-protected page to someone signed out."""
+    @wraps(view)
+    def wrapper(*args, **kwargs):
+        if CACHE is None:
+            return view(*args, **kwargs)
+        key = request.full_path
+        body = CACHE.get(key)
+        status = "HIT"
+        if body is None:
+            resp = make_response(view(*args, **kwargs))
+            if resp.status_code != 200:
+                return resp
+            body = resp.get_data()
+            CACHE.put(key, body)
+            status = "MISS"
+        return body, 200, {"Content-Type": "application/json", "X-Cache": status,
+                           "Cache-Control": f"private, max-age={CONFIG.cache_ttl_s}"}
+    return wrapper
 
 
 def storable(r: dict) -> bool:
@@ -125,7 +210,10 @@ def health():
     """Quick check that the database is reachable and seeded."""
     counts = q("""SELECT (SELECT count(*) FROM product_model) AS models,
                          (SELECT count(*) FROM resource) AS resources""", one=True)
-    return jsonify({"status": "ok", "mode": CONFIG.mode, "database": _db_host(), **counts,
+    cache = {"on": CACHE is not None}
+    if CACHE is not None:
+        cache.update(ttl_s=CACHE.ttl, entries=len(CACHE._d), hits=CACHE.hits, misses=CACHE.misses)
+    return jsonify({"status": "ok", "mode": CONFIG.mode, "database": _db_host(), **counts, "cache": cache,
                     **({"warning": "Database has no products; run scripts/seed_toyota.py"}
                        if not counts["models"] else {})})
 
@@ -133,7 +221,8 @@ def health():
 @app.get("/api/config")
 def config():
     return jsonify({"mode": CONFIG.mode, "fetch_missing": CONFIG.fetch_missing if CONFIG.device else None,
-                    "uploads": CONFIG.uploads, "max_upload_mb": CONFIG.max_file_bytes // 2**20})
+                    "uploads": CONFIG.uploads, "max_upload_mb": CONFIG.max_file_bytes // 2**20,
+                    "cache_s": CONFIG.cache_ttl_s if CONFIG.cache else 0})
 
 
 VIDEO_COLS = """r.id, r.title, r.url, r.external_id, r.topic, r.description, r.author, r.license,
@@ -163,11 +252,13 @@ def group_videos(rows: list[dict]) -> list[dict]:
 
 
 @app.get("/api/videos")
+@cached
 def videos():
     return jsonify(group_videos(_video_rows()))
 
 
 @app.get("/api/categories")
+@cached
 def categories():
     rows = q("""
         SELECT c.id, c.parent_id, c.slug, c.name,
@@ -186,6 +277,7 @@ def categories():
 
 
 @app.get("/api/categories/<slug>")
+@cached
 def category(slug):
     cat = q("SELECT id, slug, name, parent_id FROM category WHERE slug = %s", (slug,), one=True)
     if not cat:
@@ -205,6 +297,7 @@ def category(slug):
 
 
 @app.get("/api/manufacturers")
+@cached
 def manufacturers():
     return jsonify(q("""SELECT m.slug, m.name, count(pm.id) AS model_count FROM manufacturer m
                         LEFT JOIN product_model pm ON pm.manufacturer_id = m.id
@@ -212,6 +305,7 @@ def manufacturers():
 
 
 @app.get("/api/manufacturers/<slug>")
+@cached
 def manufacturer(slug):
     m = q("SELECT slug, name, website FROM manufacturer WHERE slug = %s", (slug,), one=True)
     if not m:
@@ -222,6 +316,7 @@ def manufacturer(slug):
 
 
 @app.get("/api/models/<mfr>/<model>")
+@cached
 def model(mfr, model):
     m = q("SELECT * FROM model_search WHERE manufacturer_slug = %s AND model_slug = %s",
           (mfr, model), one=True)
@@ -306,6 +401,7 @@ def upload_create():
                                          sha256, size_bytes)
                VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id, year, type, title, size_bytes, created_at""",
             (make, model_slug, year, utype, title, f.filename[:200], sha, size), one=True)
+    cache_clear()
     log.info("Owner upload #%s: %s (%d KB)", row["id"], title, size // 1024)
     return jsonify(_upload_resource(row)), 201
 
@@ -318,6 +414,7 @@ def upload_delete(uid):
         abort(404)
     if not q("SELECT 1 FROM owner_upload WHERE sha256 = %s LIMIT 1", (row["sha256"],), one=True):
         STORE.upload_path(row["sha256"]).unlink(missing_ok=True)  # last reference to this file
+    cache_clear()
     return jsonify({"deleted": uid})
 
 
@@ -334,6 +431,7 @@ def upload_file(uid):
 
 
 @app.get("/api/search")
+@cached
 def search():
     raw = (request.args.get("q") or "").strip().lower()
     if not raw:
@@ -415,6 +513,7 @@ def file(rid):
                                f"“{r['title']}” hasn't been downloaded to this device.", 404)
         try:
             path = STORE.fetch(r["url"])
+            cache_clear()  # its "On this device" tag changed
         except FetchError as e:
             return _file_error("Manual not available offline yet",
                                f"“{r['title']}” isn't stored on this device, and downloading it failed "

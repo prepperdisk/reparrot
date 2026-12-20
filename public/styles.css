@@ -197,3 +197,25 @@ h2.vhead a:hover { color: var(--video); }
 .vchips .chip.on { background: var(--video); border-color: var(--video); color: #fff; }
 .vchips .chip:hover { border-color: var(--video); }
 .foot .tm { margin: 8px 0 0; }
+/* While the next page loads (only shown if it takes a moment) */
+#app.busy { opacity: .55; transition: opacity .15s; cursor: progress; }
+
+/* First-load screen: the parrot bobs while the page loads. Fades in after a beat so fast loads don't flash it. */
+.loader { min-height: 60vh; display: grid; place-content: center; justify-items: center; gap: 0;
+  opacity: 0; animation: loader-in .3s ease .15s forwards; }
+.loader img { width: 96px; height: 96px; transform-origin: 50% 85%; animation: parrot-bob 1.6s ease-in-out infinite; }
+.loader .shadow { width: 56px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--ink); opacity: .14;
+  animation: parrot-shadow 1.6s ease-in-out infinite; }
+.loader p { margin: 14px 0 0; color: var(--muted); font-size: 14px; letter-spacing: .04em; }
+@keyframes loader-in { to { opacity: 1; } }
+@keyframes parrot-bob {
+  0%, 100% { transform: translateY(0) rotate(-4deg); }
+  50%      { transform: translateY(-10px) rotate(4deg); }
+}
+@keyframes parrot-shadow {
+  0%, 100% { transform: scaleX(1); opacity: .14; }
+  50%      { transform: scaleX(.75); opacity: .08; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loader img, .loader .shadow { animation: none; }
+}
