@@ -219,3 +219,8 @@ h2.vhead a:hover { color: var(--video); }
 @media (prefers-reduced-motion: reduce) {
   .loader img, .loader .shadow { animation: none; }
 }
+
+/* Home: public-domain guides */
+.ghead { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.ghead .note { font-size: 14px; font-weight: 400; color: var(--muted); }
+.gtile ul li { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }

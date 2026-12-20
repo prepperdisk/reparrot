@@ -269,11 +269,38 @@ def categories():
                  WHERE r.category_id = c.id
                     OR r.category_id IN (SELECT id FROM category k WHERE k.parent_id = c.id)) AS video_count
         FROM category c ORDER BY c.sort_order, c.name""")
-    by_id = {r["id"]: {**r, "children": []} for r in rows}
+    by_id = {r["id"]: {**r, "children": [], "brands": []} for r in rows}
     roots = []
     for r in by_id.values():
         (by_id[r["parent_id"]]["children"] if r["parent_id"] else roots).append(r)
+    # Brands with products under each top-level category, for the home page's category cards
+    for b in q("""SELECT coalesce(c.parent_id, c.id) AS root, m.slug, m.name, count(*) AS model_count
+                  FROM product_model pm JOIN manufacturer m ON m.id = pm.manufacturer_id
+                  JOIN category c ON c.id = pm.category_id
+                  GROUP BY 1, m.id ORDER BY m.name"""):
+        if b["root"] in by_id:
+            by_id[b["root"]]["brands"].append({k: b[k] for k in ("slug", "name", "model_count")})
     return jsonify(roots)
+
+
+@app.get("/api/guides")
+@cached
+def guides():
+    """Public-domain guide collections (scripts/seed_public_guides.py), for the home page."""
+    rows = q("""SELECT m.slug AS manufacturer_slug, m.name AS manufacturer_name, pm.slug AS model_slug,
+                       pm.name AS model_name, c.name AS category_name,
+                       (SELECT count(*) FROM resource r WHERE r.model_id = pm.id) AS doc_count
+                FROM product_model pm JOIN manufacturer m ON m.id = pm.manufacturer_id
+                JOIN category c ON c.id = pm.category_id
+                WHERE m.external_ids->>'public_domain' = 'true'
+                ORDER BY m.name, c.sort_order, pm.name""")
+    out: list[dict] = []
+    for r in rows:
+        if not out or out[-1]["slug"] != r["manufacturer_slug"]:
+            out.append({"slug": r["manufacturer_slug"], "name": r["manufacturer_name"], "doc_count": 0, "models": []})
+        out[-1]["models"].append(r)
+        out[-1]["doc_count"] += r["doc_count"]
+    return jsonify(out)
 
 
 @app.get("/api/categories/<slug>")
@@ -436,6 +463,7 @@ def search():
     raw = (request.args.get("q") or "").strip().lower()
     if not raw:
         return jsonify({"query": raw, "year": None, "results": []})
+    docs = _search_documents(re.sub(r"\s+", " ", raw).split(" ")[:8])
     # Pull a model year out of the query: "2018 camry" -> year=2018, text="camry"
     year = None
     if mt := re.search(r"\b(19[5-9]\d|20\d\d)\b", raw):
@@ -443,7 +471,7 @@ def search():
         raw = (raw[:mt.start()] + raw[mt.end():]).strip()
     text = re.sub(r"\s+", " ", raw)
     if not text:
-        return jsonify({"query": raw, "year": year, "results": [], "videos": []})
+        return jsonify({"query": raw, "year": year, "results": [], "videos": [], "documents": docs})
     # Every word must match the "make model category" text, exactly or fuzzily (typos).
     tokens = text.split(" ")[:8]
     params = {"t": text, "y": year}
@@ -463,7 +491,24 @@ def search():
                  (ms.search_text ILIKE '%%' || %(t)s || '%%') DESC,
                  score DESC, ms.model_name
         LIMIT 40""", params)
-    return jsonify({"query": text, "year": year, "results": rows, "videos": _search_videos(tokens)})
+    return jsonify({"query": text, "year": year, "results": rows, "videos": _search_videos(tokens),
+                    "documents": docs})
+
+
+def _search_documents(tokens: list[str]) -> list[dict]:
+    """Documents filed on a whole model rather than a model year (the public-domain guides): every word
+    must appear in the title, document number, model or brand. "tm 9-2810", "generator safety"."""
+    hay = ("lower(r.title || ' ' || coalesce(r.external_id, '') || ' ' || pm.name || ' ' || m.name)")
+    params = {f"d{i}": tok for i, tok in enumerate(tokens)}
+    conds = [f"{hay} LIKE '%%' || %(d{i})s || '%%'" for i in range(len(tokens))]
+    rows = q(f"""SELECT r.id, r.type, r.link_kind, r.title, r.url, r.is_official, r.source, r.language,
+                        r.external_id, r.file_format, m.slug AS manufacturer_slug, pm.slug AS model_slug,
+                        pm.name AS model_name, m.name AS manufacturer_name
+                 FROM resource r JOIN product_model pm ON pm.id = r.model_id
+                 JOIN manufacturer m ON m.id = pm.manufacturer_id
+                 WHERE r.type <> 'video' AND {' AND '.join(conds)}
+                 ORDER BY r.title LIMIT 30""", params)
+    return present(rows)
 
 
 def _search_videos(tokens: list[str]) -> list[dict]:

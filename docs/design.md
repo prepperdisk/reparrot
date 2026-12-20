@@ -224,11 +224,12 @@ public PDF at all. On a disk, the owner can add the manual themselves:
 |---|---|
 | `GET /api/health` | Status, mode, database host, model and resource counts (Render health check) |
 | `GET /api/config` | Mode, and `fetch_missing` and `uploads` on a disk (the UI shows a mode badge) |
-| `GET /api/categories`, `GET /api/categories/<slug>` | Category tree with counts; a category's brands, models and videos |
+| `GET /api/categories`, `GET /api/categories/<slug>` | Category tree with counts and each top-level category's brands; a category's brands, models and videos |
 | `GET /api/manufacturers`, `GET /api/manufacturers/<slug>` | Brands; a brand's models |
 | `GET /api/models/<maker>/<model>` | A model's years and resources (with `stored` flags on a disk) |
-| `GET /api/search?q=` | Matching models and videos |
+| `GET /api/search?q=` | Matching models, videos, and documents filed on a whole model (the public-domain guides; matched on title and document number such as "TM 9-2810") |
 | `GET /api/videos` | All videos grouped by category and topic |
+| `GET /api/guides` | Public-domain guide collections (brands marked `public_domain`) with their models and document counts, for the home page |
 | `GET /files/<id>` | Online: redirect to the source. Device: the flow in section 6 |
 | `POST /api/uploads`, `DELETE /api/uploads/<id>` | Add or remove an owner's manual (device, uploads on) |
 | `GET /files/upload/<id>` | Serve an owner's upload (device, uploads on) |
