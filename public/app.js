@@ -11,11 +11,16 @@ const LOADER = `<div class="loader" role="status"><img src="logo.svg" alt="" wid
 const memo = new Map();
 const STALE = new Error("stale");  // a newer navigation started; this result is no longer wanted
 let navSeq = 0;
+// This page's version (the ?v= on app.js). API requests carry it, so after a deploy the browser never
+// reuses an answer it cached from the previous version, whose shape the new code may not expect.
+const APP_VERSION = (() => {
+  try { return new URL(document.currentScript.src).searchParams.get("v") || ""; } catch { return ""; }
+})();
 const api = async (path) => {
   const ttl = (CONFIG.cache_s || 0) * 1000, seq = navSeq;
   const hit = memo.get(path);
   if (ttl && hit && hit.until > Date.now()) return hit.value;
-  const r = await fetch(path);
+  const r = await fetch(APP_VERSION ? `${path}${path.includes("?") ? "&" : "?"}v=${APP_VERSION}` : path);
   if (!r.ok) {
     let detail = "";
     try { detail = (await r.json()).error || ""; } catch {}
@@ -141,7 +146,7 @@ function modelGrid(models, { showMake = true } = {}) {
 // ---------- Views ----------
 async function home() {
   const [cats, mfrs, vids, guides] = await Promise.all([api("api/categories"), api("api/manufacturers"),
-    api("api/videos"), api("api/guides").catch(() => [])]);
+    api("api/videos"), api("api/guides").then((g) => g.filter((t) => t.model_slug)).catch(() => [])]);
   document.title = "Reparrot — Manuals, guides & videos to help you repair it";
   app.innerHTML = `<section class="hero"><h1>Manuals, Guides, and Videos to help you Repair It!</h1>
     <p class="sub">For vehicles, generators and household appliances.</p></section>
@@ -156,8 +161,8 @@ async function home() {
       <span class="note">Free, public-domain U.S. Government publications</span></h2>
     <div class="grid">${guides.map((g) => `<a class="card gtile" href="${modelHref(g)}">
       <h3>${esc(g.model_name)}</h3><span class="count">${g.doc_count} documents</span>
-      <ul>${g.titles.map((t) => `<li>${esc(t)}</li>`).join("")}${g.doc_count > g.titles.length
-        ? `<li class="more">and ${g.doc_count - g.titles.length} more</li>` : ""}</ul>
+      <ul>${(g.titles || []).map((t) => `<li>${esc(t)}</li>`).join("")}${g.doc_count > (g.titles || []).length
+        ? `<li class="more">and ${g.doc_count - (g.titles || []).length} more</li>` : ""}</ul>
     </a>`).join("")}</div>` : ""}
     ${vids.length ? `<h2 class="vhead">${VBADGE}How-to repair videos <a class="more" href="#/videos">See all ›</a></h2>
     <div class="grid">${vids.map((g) => {
