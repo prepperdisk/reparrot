@@ -144,8 +144,10 @@ and GM model codes:
 gets one manufacturer-site link there, where the owner enters a VIN. A disk can't fetch these, so it prompts the owner to upload their own copy (section 6).
 
 **Public-domain guides (`scripts/seed_public_guides.py`).** A hand-checked list of U.S. Government works,
-hung off two catalog brands, "U.S. Government" and "U.S. Military", as models without model years (their
-documents attach to the model):
+organized by topic under one catalog brand, "Guides & Field Manuals". It is marked `public_domain`, which
+keeps it out of brand lists. Topics are models without model years, with documents attached to the model,
+and each title ends with its publisher, e.g. "(🪖 U.S. Army, 1941)". The topics are Generator & Power Outage
+Safety, Generators & Field Power, Military Generator Sets, and Vehicle & Engine Maintenance:
 
 - Generator safety from CPSC, Ready.gov/FEMA, CDC and OSHA.
 - Military manuals for generators and field power (TM 5-685, FM 5-424, FM 3-34.480), tactical generators
@@ -229,7 +231,7 @@ public PDF at all. On a disk, the owner can add the manual themselves:
 | `GET /api/models/<maker>/<model>` | A model's years and resources (with `stored` flags on a disk) |
 | `GET /api/search?q=` | Matching models, videos, and documents filed on a whole model (the public-domain guides; matched on title and document number such as "TM 9-2810") |
 | `GET /api/videos` | All videos grouped by category and topic |
-| `GET /api/guides` | Public-domain guide collections (brands marked `public_domain`) with their models and document counts, for the home page |
+| `GET /api/guides` | Public-domain guide topics with document counts and their first few titles, for the home page. Brands marked `public_domain` are left out of brand lists |
 | `GET /files/<id>` | Online: redirect to the source. Device: the flow in section 6 |
 | `POST /api/uploads`, `DELETE /api/uploads/<id>` | Add or remove an owner's manual (device, uploads on) |
 | `GET /files/upload/<id>` | Serve an owner's upload (device, uploads on) |

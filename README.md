@@ -11,7 +11,7 @@ Find owner's manuals, service guides and how-to videos for automobiles, generato
 | `scripts/seed_gm.py` | Same for Chevrolet and GMC: **direct PDF links** from the public search index behind GM's Manuals & Guides pages |
 | `scripts/seed_honda.py` | Same for Honda: **direct PDF links** from the public calls behind Honda's Owner's Manuals page (mygarage.honda.com) |
 | `scripts/seed_audi.py` | Audi models/years from NHTSA; each year links to Audi's official manual site (no PDFs; see below) |
-| `scripts/seed_public_guides.py` | Public-domain guides: generator safety (CPSC, Ready.gov/FEMA, CDC, OSHA) and U.S. military technical and field manuals. A hand-checked list; `--check` tests every link |
+| `scripts/seed_public_guides.py` | Public-domain guides by topic (generator & outage safety, generators & field power, military generator sets, vehicle & engine maintenance) from CPSC, FEMA, CDC, OSHA, the U.S. Army and Navy. A hand-checked list; `--check` tests every link |
 | `scripts/_vehicle_seed.py` | Shared by the vehicle seeders: NHTSA lookup, idempotent writes, link check, snapshot rebuild |
 | `api/index.py` | Flask JSON API + `/files/<id>` (also serves `public/` in local dev). Vercel runs it as a Python function. |
 | `api/_config.py`, `api/_storage.py` | Config loader and on-device manual store (`_` = not a Vercel function) |

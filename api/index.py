@@ -277,6 +277,7 @@ def categories():
     for b in q("""SELECT coalesce(c.parent_id, c.id) AS root, m.slug, m.name, count(*) AS model_count
                   FROM product_model pm JOIN manufacturer m ON m.id = pm.manufacturer_id
                   JOIN category c ON c.id = pm.category_id
+                  WHERE NOT m.external_ids ? 'public_domain'  -- the guides collection isn't a brand
                   GROUP BY 1, m.id ORDER BY m.name"""):
         if b["root"] in by_id:
             by_id[b["root"]]["brands"].append({k: b[k] for k in ("slug", "name", "model_count")})
@@ -286,21 +287,15 @@ def categories():
 @app.get("/api/guides")
 @cached
 def guides():
-    """Public-domain guide collections (scripts/seed_public_guides.py), for the home page."""
-    rows = q("""SELECT m.slug AS manufacturer_slug, m.name AS manufacturer_name, pm.slug AS model_slug,
-                       pm.name AS model_name, c.name AS category_name,
-                       (SELECT count(*) FROM resource r WHERE r.model_id = pm.id) AS doc_count
-                FROM product_model pm JOIN manufacturer m ON m.id = pm.manufacturer_id
-                JOIN category c ON c.id = pm.category_id
-                WHERE m.external_ids->>'public_domain' = 'true'
-                ORDER BY m.name, c.sort_order, pm.name""")
-    out: list[dict] = []
-    for r in rows:
-        if not out or out[-1]["slug"] != r["manufacturer_slug"]:
-            out.append({"slug": r["manufacturer_slug"], "name": r["manufacturer_name"], "doc_count": 0, "models": []})
-        out[-1]["models"].append(r)
-        out[-1]["doc_count"] += r["doc_count"]
-    return jsonify(out)
+    """Public-domain guide topics (scripts/seed_public_guides.py), with a few titles each, for the home page."""
+    return jsonify(q("""SELECT m.slug AS manufacturer_slug, pm.slug AS model_slug, pm.name AS model_name,
+                               c.name AS category_name, count(r.id) AS doc_count,
+                               (array_agg(r.title ORDER BY r.type, r.title))[1:4] AS titles
+                        FROM product_model pm JOIN manufacturer m ON m.id = pm.manufacturer_id
+                        JOIN category c ON c.id = pm.category_id
+                        LEFT JOIN resource r ON r.model_id = pm.id
+                        WHERE m.external_ids->>'public_domain' = 'true'
+                        GROUP BY pm.id, m.id, c.id ORDER BY c.sort_order DESC, pm.name"""))
 
 
 @app.get("/api/categories/<slug>")
@@ -328,6 +323,7 @@ def category(slug):
 def manufacturers():
     return jsonify(q("""SELECT m.slug, m.name, count(pm.id) AS model_count FROM manufacturer m
                         LEFT JOIN product_model pm ON pm.manufacturer_id = m.id
+                        WHERE NOT m.external_ids ? 'public_domain'  -- guides are listed by topic instead
                         GROUP BY m.id ORDER BY m.name"""))
 
 

@@ -224,3 +224,7 @@ h2.vhead a:hover { color: var(--video); }
 .ghead { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .ghead .note { font-size: 14px; font-weight: 400; color: var(--muted); }
 .gtile ul li { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }
+a.card.gtile { color: var(--ink); }
+a.card.gtile:hover { border-color: var(--accent); text-decoration: none; }
+.gtile ul li { display: block; color: var(--muted); font-size: 14px; }
+.gtile ul li.more { font-style: italic; }

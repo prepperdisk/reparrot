@@ -30,6 +30,10 @@ const api = async (path) => {
   return value;
 };
 const years = (m) => m.min_year ? (m.min_year === m.max_year ? m.min_year : `${m.min_year}–${m.max_year}`) : "";
+// The public-domain guides collection (scripts/seed_public_guides.py): organized by topic, not a brand
+const GUIDES = "guides";
+const isGuide = (m) => m.manufacturer_slug === GUIDES;
+const modelName = (m) => isGuide(m) ? m.model_name : `${m.manufacturer_name} ${m.model_name}`;
 const modelHref = (m, y) => `#/p/${m.manufacturer_slug}/${m.model_slug}${y ? "/" + y : ""}`;
 const crumbs = (items) => `<nav class="crumbs" aria-label="Breadcrumb">${items.map(([href, label], i) =>
   (i ? '<span aria-hidden="true">›</span>' : "") + (href ? `<a href="${href}">${esc(label)}</a>` : `<span>${esc(label)}</span>`)
@@ -130,7 +134,7 @@ const countLabel = (k) => [k.model_count ? `${k.model_count}` : (k.video_count ?
 function modelGrid(models, { showMake = true } = {}) {
   if (!models.length) return `<p class="empty">No products here yet.</p>`;
   return `<div class="models">${models.map((m) => `<a class="model" href="${modelHref(m)}">
-      <b>${showMake ? esc(m.manufacturer_name) + " " : ""}${esc(m.model_name)}</b>
+      <b>${esc(showMake ? modelName(m) : m.model_name)}</b>
       <small>${esc([years(m), m.category_name].filter(Boolean).join(" · "))}</small></a>`).join("")}</div>`;
 }
 
@@ -150,10 +154,11 @@ async function home() {
     </div>`).join("")}</div>
     ${guides.length ? `<h2 class="ghead"><span class="gbadge" aria-hidden="true">📚</span>Guides &amp; field manuals
       <span class="note">Free, public-domain U.S. Government publications</span></h2>
-    <div class="grid">${guides.map((g) => `<div class="card gtile">
-      <h3><a href="#/b/${g.slug}">${esc(g.name)}</a></h3><span class="count">${g.doc_count} documents</span>
-      <ul>${g.models.map((m) => `<li><a href="${modelHref(m)}">${esc(m.model_name)}</a><span class="count">${m.doc_count}</span></li>`).join("")}</ul>
-    </div>`).join("")}</div>` : ""}
+    <div class="grid">${guides.map((g) => `<a class="card gtile" href="${modelHref(g)}">
+      <h3>${esc(g.model_name)}</h3><span class="count">${g.doc_count} documents</span>
+      <ul>${g.titles.map((t) => `<li>${esc(t)}</li>`).join("")}${g.doc_count > g.titles.length
+        ? `<li class="more">and ${g.doc_count - g.titles.length} more</li>` : ""}</ul>
+    </a>`).join("")}</div>` : ""}
     ${vids.length ? `<h2 class="vhead">${VBADGE}How-to repair videos <a class="more" href="#/videos">See all ›</a></h2>
     <div class="grid">${vids.map((g) => {
       const thumbs = g.topics.flatMap((t) => t.videos).filter((v) => v.thumbnail_url).slice(0, 3);
@@ -244,9 +249,10 @@ async function brandView(slug) {
 async function productView(mfr, model, year) {
   const m = await api(`api/models/${encodeURIComponent(mfr)}/${encodeURIComponent(model)}`);
   const v = m.variants.find((x) => String(x.year) === year) || m.variants[0];
-  const label = `${v?.year ? v.year + " " : ""}${m.manufacturer_name} ${m.model_name}`;
+  const label = `${v?.year ? v.year + " " : ""}${modelName(m)}`;
   document.title = `${label} manuals — Reparrot`;
-  app.innerHTML = `${crumbs([["#/", "Home"], [`#/c/${m.category_slug}`, m.category_name],
+  app.innerHTML = `${crumbs(isGuide(m) ? [["#/", "Home"], [`#/b/${GUIDES}`, m.manufacturer_name], [null, m.model_name]]
+      : [["#/", "Home"], [`#/c/${m.category_slug}`, m.category_name],
       [`#/b/${m.manufacturer_slug}`, m.manufacturer_name], [null, m.model_name]])}
     <h1>${esc(label)}</h1><p class="sub">${esc(m.category_name)} · ${m.variants.length
       ? `${m.variants.length} model years (${esc(years(m))})` : `${m.resources.length} documents`}</p>
@@ -344,7 +350,7 @@ async function searchView(q) {
   app.innerHTML = `${crumbs([["#/", "Home"], [null, "Search"]])}<h1>Results for “${esc(q)}”</h1>
     <p class="sub">${n} match${n === 1 ? "" : "es"}${d.year ? ` in model year ${d.year}` : ""}</p>
     ${d.results.length ? `${vids.length || docs.length ? "<h2>Products</h2>" : ""}<div class="models">${d.results.map((m) => `<a class="model" href="${modelHref(m, d.year)}">
-      <b>${d.year ? d.year + " " : ""}${esc(m.manufacturer_name)} ${esc(m.model_name)}</b>
+      <b>${d.year ? d.year + " " : ""}${esc(modelName(m))}</b>
       <small>${esc([years(m), m.category_name].filter(Boolean).join(" · "))}</small></a>`).join("")}</div>` : ""}
     ${docs.length ? `<h2>Guides &amp; manuals <span class="count">${docs.length}</span></h2><div class="res">${docs.map(resourceItem).join("")}</div>` : ""}
     ${vids.length ? `<h2 class="vhead">${VBADGE}How-to videos</h2><div class="vgrid">${vids.map((v) => videoCard(v, { showAppliance: true })).join("")}</div>` : ""}
@@ -394,7 +400,7 @@ function renderSuggest(d) {
   lastItems = [...models, ...docs, ...vids];
   if (!lastItems.length) return hideSuggest();
   suggest.innerHTML = models.map((m) => `<li role="option">
-    <a href="${modelHref(m, d.year)}"><span>${d.year ? d.year + " " : ""}${esc(m.manufacturer_name)} ${esc(m.model_name)}</span>
+    <a href="${modelHref(m, d.year)}"><span>${d.year ? d.year + " " : ""}${esc(modelName(m))}</span>
     <small>${esc(m.category_name)}</small></a></li>`).join("")
     + docs.map((r) => `<li role="option">
     <a href="${modelHref(r)}"><span>📄 ${esc(r.title)}</span>
