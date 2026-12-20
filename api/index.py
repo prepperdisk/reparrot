@@ -15,6 +15,7 @@ from werkzeug.exceptions import HTTPException
 
 sys.path.insert(0, os.path.dirname(__file__))
 import _config  # noqa: E402
+import _devices  # noqa: E402
 import _sync  # noqa: E402
 from _storage import FetchError, ManualStore  # noqa: E402
 
@@ -331,10 +332,74 @@ def _build_snapshot(force: bool = False) -> dict:
         return _sync.build_snapshot(conn, CONFIG.sync_signing_key, force=force)
 
 
+def _client_ip() -> str | None:
+    """The caller's IP. Cloudflare's CF-Connecting-IP is used unless CF_ORIGIN_SECRET is set and the
+    request lacks the matching X-Reparrot-Origin header (i.e. it bypassed Cloudflare)."""
+    cf = request.headers.get("CF-Connecting-IP")
+    secret = CONFIG.cf_origin_secret
+    if cf and (not secret or hmac.compare_digest(request.headers.get("X-Reparrot-Origin", ""), secret)):
+        return cf.strip()
+    fwd = request.headers.get("X-Forwarded-For")
+    return fwd.split(",")[-1].strip() if fwd else request.remote_addr
+
+
+def _device_gate(kind: str):
+    """When device access is on, require a valid device token within quota. Returns (device_id, error)."""
+    if not CONFIG.device_auth:
+        return None, None
+    with psycopg.connect(CONFIG.database_url) as conn:
+        device_id, err = _devices.authenticate(conn, CONFIG, request.headers.get("Authorization", ""),
+                                               kind, _client_ip())
+    if err:
+        status, message, retry = err
+        resp = jsonify({"error": message})
+        resp.status_code = status
+        if retry:
+            resp.headers["Retry-After"] = str(retry)
+        if status == 429:
+            log.warning("Device quota hit: %s (%s)", kind, request.headers.get("Authorization", "")[:12])
+        return None, resp
+    return device_id, None
+
+
+@app.get("/api/devices/challenge")
+def device_challenge():
+    """Step 1 of registration: a short-lived, server-signed nonce (disks have no clock to trust)."""
+    _online_only()
+    if not CONFIG.device_auth:
+        abort(404)
+    resp = jsonify({"nonce": _devices.make_nonce(CONFIG.device_image_keys), "expires_in": _devices.NONCE_TTL_S})
+    resp.cache_control.no_store = True
+    return resp
+
+
+@app.post("/api/devices/register")
+def device_register():
+    """Step 2: a disk proves it runs our card image and holds its key; gets a device token."""
+    _online_only()
+    if not CONFIG.device_auth:
+        abort(404)
+    body = request.get_json(silent=True) or {}
+    ip = _client_ip()
+    try:
+        with psycopg.connect(CONFIG.database_url) as conn:
+            result = _devices.register(conn, CONFIG, body, ip)
+    except _devices.RegistrationError as e:
+        log.warning("Device registration refused (%s): %s", e.status, e)
+        return jsonify({"error": str(e)}), e.status
+    log.info("Device #%s %s (software %s)", result["device_id"], result["status"], body.get("software"))
+    resp = jsonify(result)
+    resp.cache_control.no_store = True
+    return resp
+
+
 @app.get("/api/sync/manifest")
 def sync_manifest():
     """Latest snapshot's version, checksum and signature. Cheap to poll (ETag -> 304)."""
     _online_only()
+    _, denied = _device_gate("manifest")
+    if denied:
+        return denied
     row = q(f"SELECT {_sync.MANIFEST_COLS} FROM sync_snapshot ORDER BY id DESC LIMIT 1", one=True)
     if row:
         manifest = _sync.manifest_from_row(row)
@@ -343,8 +408,12 @@ def sync_manifest():
         manifest = _build_snapshot()["manifest"]
     resp = jsonify(manifest)
     resp.set_etag(manifest["sha256"])
-    resp.cache_control.public = True
-    resp.cache_control.max_age = 300
+    if CONFIG.device_auth:  # per-device answers must not be shared by caches
+        resp.cache_control.private = True
+        resp.cache_control.no_cache = True
+    else:
+        resp.cache_control.public = True
+        resp.cache_control.max_age = 300
     return resp.make_conditional(request)
 
 
@@ -362,12 +431,18 @@ def sync_snapshot(name):
     m = SNAPSHOT_NAME.match(name)
     if not m:
         abort(404)
+    device_id, denied = _device_gate("snapshot")
+    if denied:
+        return denied
     row = q("SELECT data, sha256 FROM sync_snapshot WHERE version = %s", (m.group(1),), one=True)
     if not row:
         abort(404)  # pruned or never existed: fetch the manifest again
+    if device_id:
+        q("UPDATE device SET last_version = %s WHERE id = %s RETURNING id", (m.group(1), device_id), one=True)
     resp = app.response_class(bytes(row["data"]), mimetype="application/gzip")
     resp.headers["Content-Disposition"] = f'attachment; filename="reparrot-{name}"'
-    resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    resp.headers["Cache-Control"] = ("private, max-age=31536000, immutable" if CONFIG.device_auth
+                                     else "public, max-age=31536000, immutable")
     resp.set_etag(row["sha256"])
     return resp.make_conditional(request)
 
@@ -383,6 +458,8 @@ def sync_build():
     if not hmac.compare_digest(sent.encode(), token.encode()):
         return jsonify({"error": "Invalid or missing token"}), 401
     result = _build_snapshot(force=request.args.get("force") == "1")
+    with psycopg.connect(CONFIG.database_url) as conn:
+        result["counters_pruned"] = _devices.cleanup(conn)
     log.info("Snapshot build via API: %s %s", "created" if result["created"] else "unchanged",
              result["manifest"]["version"])
     return jsonify(result)

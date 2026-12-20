@@ -136,10 +136,12 @@
 <text x="30" y="544.5" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f">model_search (view): flattened</text>
 <text x="30" y="560.0" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f">maker + model + category text for</text>
 <text x="30" y="575.5" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f">trigram search (pg_trgm, unaccent).</text>
-<rect x="740" y="528" width="300" height="58" rx="6" fill="#fffdf6" stroke="#d9cfae" stroke-width="1"/>
-<text x="750" y="545.0" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f">Standalone: one row per published</text>
-<text x="750" y="560.5" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f">catalog snapshot. Not in the snapshot</text>
-<text x="750" y="576.0" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f">itself; disks never receive it.</text>
+<rect x="740" y="528" width="300" height="92" rx="6" fill="#fffdf6" stroke="#d9cfae" stroke-width="1"/>
+<text x="750" y="545.0" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f">Not copied to disks. Also web-only:</text>
+<text x="750" y="560.5" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f">device (registered disks; token and IPs</text>
+<text x="750" y="576.0" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f">stored hashed), rate_counter (quotas).</text>
+<text x="750" y="591.5" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f">Disk-only: sync_state (which snapshot</text>
+<text x="750" y="607.0" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f">the local catalog came from).</text>
 <text x="20" y="640" font-size="11.5" font-weight="400" text-anchor="start" fill="#4a5056">Arrows point from a reference to the row it refers to (many → one).</text>
 <rect x="20" y="657" width="14" height="14" rx="3" fill="#f5ecd9" stroke="#7a5a12" stroke-width="1.4"/>
 <text x="40" y="668" font-size="11.5" font-weight="400" text-anchor="start" fill="#4a5056">Catalog tables (copied to disks)</text>

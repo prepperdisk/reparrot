@@ -16,3 +16,18 @@ storage_dir = "data/manuals"                     # [REPARROT_STORAGE_DIR]
 fetch_missing = true                             # [REPARROT_FETCH_MISSING]
 max_file_mb = 250
 download_timeout_s = 180
+
+[sync]
+# --- Device mode: how this disk keeps its catalog current (scripts/device_sync.py) ---
+server = "https://reparrot.com"                  # [REPARROT_SYNC_SERVER]
+# The shared key for this card image. It lives on the card, NEVER in git (this repo is public).
+image_key_file = "data/device/image.key"         # [REPARROT_IMAGE_KEY]
+identity_dir = "data/device"                     # this disk's key pair and token [REPARROT_IDENTITY_DIR]
+# Public key from scripts/sync_keygen.py. When set, unsigned or badly signed snapshots are refused.
+snapshot_public_key = ""                         # [REPARROT_SNAPSHOT_PUBLIC_KEY]
+
+# --- Online mode: limits for disks (enforced once DEVICE_IMAGE_KEYS is set on the web service) ---
+manifest_per_hour = 12              # per device
+snapshot_per_day = 10               # per device
+registrations_per_ip_per_day = 5    # new devices from one network
+registrations_per_hour = 100        # new devices overall (safety valve)

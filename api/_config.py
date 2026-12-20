@@ -22,6 +22,23 @@ class Config:
     # Online mode, sync: secrets come from the environment only, never config.toml
     sync_signing_key: str | None  # SYNC_SIGNING_KEY: base64 ed25519 private key (scripts/sync_keygen.py)
     sync_build_token: str | None  # SYNC_BUILD_TOKEN: bearer token for POST /api/sync/build
+    # Online mode, device access. DEVICE_IMAGE_KEYS set => sync calls need a device token.
+    device_image_keys: list[str]  # DEVICE_IMAGE_KEYS: comma-separated (old,new while rotating)
+    device_ip_salt: str           # DEVICE_IP_SALT: salt for stored IP hashes
+    cf_origin_secret: str | None  # CF_ORIGIN_SECRET: header Cloudflare adds; makes CF-Connecting-IP trusted
+    manifest_per_hour: int
+    snapshot_per_day: int
+    registrations_per_ip_per_day: int
+    registrations_per_hour: int
+    # Device mode, sync client
+    sync_server: str
+    image_key: str | None         # REPARROT_IMAGE_KEY, or the file at [sync] image_key_file
+    snapshot_public_key: str | None  # if set, snapshots must carry a valid signature
+    identity_dir: Path
+
+    @property
+    def device_auth(self) -> bool:
+        return bool(self.device_image_keys)
 
     @property
     def device(self) -> bool:
@@ -48,6 +65,18 @@ def load() -> Config:
         storage = path.parent / storage
 
     fetch = env.get("REPARROT_FETCH_MISSING")
+    sync = raw.get("sync", {})
+
+    def rel(p: str) -> Path:
+        p = Path(p)
+        return (p if p.is_absolute() else path.parent / p).resolve()
+
+    identity_dir = rel(env.get("REPARROT_IDENTITY_DIR", sync.get("identity_dir", "data/device")))
+    image_key = env.get("REPARROT_IMAGE_KEY")
+    key_file = rel(sync.get("image_key_file", "data/device/image.key"))
+    if not image_key and key_file.is_file():
+        image_key = key_file.read_text().strip()
+    image_keys = [k.strip() for k in env.get("DEVICE_IMAGE_KEYS", "").split(",") if k.strip()]
     return Config(
         mode=mode,
         database_url=env.get("DATABASE_URL", db.get("url", "postgresql://localhost/reparrot")),
@@ -57,4 +86,15 @@ def load() -> Config:
         download_timeout_s=float(dev.get("download_timeout_s", 180)),
         sync_signing_key=env.get("SYNC_SIGNING_KEY") or None,
         sync_build_token=env.get("SYNC_BUILD_TOKEN") or None,
+        device_image_keys=image_keys,
+        device_ip_salt=env.get("DEVICE_IP_SALT") or "reparrot:" + ",".join(sorted(image_keys)),
+        cf_origin_secret=env.get("CF_ORIGIN_SECRET") or None,
+        manifest_per_hour=int(sync.get("manifest_per_hour", 12)),
+        snapshot_per_day=int(sync.get("snapshot_per_day", 10)),
+        registrations_per_ip_per_day=int(sync.get("registrations_per_ip_per_day", 5)),
+        registrations_per_hour=int(sync.get("registrations_per_hour", 100)),
+        sync_server=env.get("REPARROT_SYNC_SERVER", sync.get("server", "https://reparrot.com")).rstrip("/"),
+        image_key=image_key or None,
+        snapshot_public_key=env.get("REPARROT_SNAPSHOT_PUBLIC_KEY", sync.get("snapshot_public_key", "")) or None,
+        identity_dir=identity_dir,
     )

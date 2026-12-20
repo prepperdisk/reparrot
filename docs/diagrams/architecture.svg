@@ -5,9 +5,11 @@
 <rect x="20" y="70" width="160" height="70" rx="9" fill="#f3f3f1" stroke="#6b7075" stroke-width="1.6"/>
 <text x="100.0" y="100.75" font-size="14" font-weight="650" text-anchor="middle" fill="#1b1d1f">Visitor&#x27;s browser</text>
 <text x="100.0" y="122.25" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">reparrot.com</text>
-<rect x="230" y="70" width="150" height="70" rx="9" fill="#efeaf7" stroke="#5b3f99" stroke-width="1.6"/>
-<text x="305.0" y="100.75" font-size="14" font-weight="650" text-anchor="middle" fill="#1b1d1f">Cloudflare DNS</text>
-<text x="305.0" y="122.25" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">reparrot.com → Render</text>
+<rect x="230" y="62" width="150" height="86" rx="9" fill="#efeaf7" stroke="#5b3f99" stroke-width="1.6"/>
+<text x="305.0" y="84.25" font-size="14" font-weight="650" text-anchor="middle" fill="#1b1d1f">Cloudflare</text>
+<text x="305.0" y="105.75" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">proxy for reparrot.com</text>
+<text x="305.0" y="122.25" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">rate limits</text>
+<text x="305.0" y="138.75" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">adds origin header</text>
 <rect x="440" y="40" width="300" height="150" rx="9" fill="#e2f0ea" stroke="#1f6f5c" stroke-width="1.6"/>
 <text x="590.0" y="86.0" font-size="14" font-weight="650" text-anchor="middle" fill="#1b1d1f">Reparrot web service</text>
 <text x="590.0" y="107.5" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">Render · mode = &quot;online&quot;</text>
@@ -41,11 +43,12 @@
 <text x="965.0" y="447.25" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">import_videos.py</text>
 <text x="965.0" y="463.75" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">build_snapshot.py</text>
 <rect x="230" y="480" width="510" height="140" rx="9" fill="#e4edf8" stroke="#2b5f9e" stroke-width="1.6"/>
-<text x="485.0" y="521.0" font-size="14" font-weight="650" text-anchor="middle" fill="#1b1d1f">Prepper Disk  ·  mode = &quot;device&quot;</text>
-<text x="485.0" y="542.5" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">Same Flask app and UI</text>
-<text x="485.0" y="559.0" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">Local PostgreSQL: a copy of the catalog</text>
-<text x="485.0" y="575.5" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">ManualStore: data/manuals/&lt;ab&gt;/&lt;sha256&gt;.pdf</text>
-<text x="485.0" y="592.0" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">/files/&lt;id&gt;: serve the stored PDF, or fetch it, keep it, serve it</text>
+<text x="485.0" y="512.75" font-size="14" font-weight="650" text-anchor="middle" fill="#1b1d1f">Prepper Disk  ·  mode = &quot;device&quot;</text>
+<text x="485.0" y="534.25" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">Same Flask app and UI</text>
+<text x="485.0" y="550.75" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">Local PostgreSQL: a copy of the catalog</text>
+<text x="485.0" y="567.25" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">ManualStore: data/manuals/&lt;ab&gt;/&lt;sha256&gt;.pdf</text>
+<text x="485.0" y="583.75" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">/files/&lt;id&gt;: serve the stored PDF, or fetch it, keep it, serve it</text>
+<text x="485.0" y="600.25" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">device_sync.py: register, check for updates, apply</text>
 <rect x="20" y="515" width="160" height="70" rx="9" fill="#f3f3f1" stroke="#6b7075" stroke-width="1.6"/>
 <text x="100.0" y="545.25" font-size="13" font-weight="650" text-anchor="middle" fill="#1b1d1f">Disk owner&#x27;s browser</text>
 <text x="100.0" y="566.75" font-size="11.5" font-weight="400" text-anchor="middle" fill="#4a5056">local Wi-Fi / LAN</text>
@@ -62,9 +65,10 @@
 <path d="M850,430 L680,430 L680,330" fill="none" stroke="#5a6066" stroke-width="1.6" marker-end="url(#head)"/>
 <text x="765" y="416" font-size="11.5" font-weight="400" text-anchor="middle" fill="#1b1d1f" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">upsert, then</text>
 <text x="765" y="431" font-size="11.5" font-weight="400" text-anchor="middle" fill="#1b1d1f" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">rebuild snapshot</text>
-<path d="M470,480 L470,190" fill="none" stroke="#5a6066" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#head)"/>
-<text x="480" y="372" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">catalog sync</text>
-<text x="480" y="387" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">GET /api/sync/*</text>
+<path d="M470,480 L470,190" fill="none" stroke="#5a6066" stroke-width="1.6" marker-end="url(#head)"/>
+<text x="480" y="372" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">register once, then</text>
+<text x="480" y="387" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">catalog sync with</text>
+<text x="480" y="402" font-size="11.5" font-weight="400" text-anchor="start" fill="#1b1d1f" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">a device token</text>
 <path d="M740,550 L1095,550 L1095,100 L1080,100" fill="none" stroke="#5a6066" stroke-width="1.6" marker-end="url(#head)"/>
 <text x="918" y="535" font-size="11.5" font-weight="400" text-anchor="middle" fill="#1b1d1f" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">downloads a manual the first</text>
 <text x="918" y="550" font-size="11.5" font-weight="400" text-anchor="middle" fill="#1b1d1f" stroke="#ffffff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">time it&#x27;s opened, then keeps it</text>
@@ -79,6 +83,4 @@
 <text x="468.40000000000003" y="650" font-size="11.5" font-weight="400" text-anchor="start" fill="#4a5056">Infrastructure &amp; scripts</text>
 <rect x="636.0" y="639" width="14" height="14" rx="3" fill="#f3f3f1" stroke="#6b7075" stroke-width="1.4"/>
 <text x="656.0" y="650" font-size="11.5" font-weight="400" text-anchor="start" fill="#4a5056">Outside parties</text>
-<path d="M766.0,646 L792.0,646" stroke="#5a6066" stroke-width="1.6" stroke-dasharray="6 5"/>
-<text x="798.0" y="650" font-size="11.5" font-weight="400" text-anchor="start" fill="#4a5056">planned (disk-side client)</text>
 </svg>

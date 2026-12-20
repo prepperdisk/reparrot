@@ -2,7 +2,7 @@
 
 **Manuals, guides and videos to help you repair it.**
 
-Status: living document · Last updated: 2026-12-19 · Source: `docs/design.md` (PDF: `docs/Reparrot-Design.pdf`)
+Status: living document · Last updated: 2026-12-19 (device access) · Source: `docs/design.md` (PDF: `docs/Reparrot-Design.pdf`)
 
 ## 1. Purpose and scope
 
@@ -59,6 +59,15 @@ environment variable overrides it; Render runs online mode. A Prepper Disk ships
 | `[device] download_timeout_s` | | `180` | device |
 | (secret, env only) | `SYNC_BUILD_TOKEN` | unset, so build endpoint is off | online |
 | (secret, env only) | `SYNC_SIGNING_KEY` | unset, so snapshots are unsigned | online |
+| (secret, env only) | `DEVICE_IMAGE_KEYS` | unset, so sync is open and registration is off | online |
+| (secret, env only) | `CF_ORIGIN_SECRET` | unset, so `CF-Connecting-IP` is trusted as is | online |
+| (env only) | `DEVICE_IP_SALT` | derived from the image keys | online |
+| `[sync] manifest_per_hour`, `snapshot_per_day` | | `12`, `10` per device | online |
+| `[sync] registrations_per_ip_per_day`, `registrations_per_hour` | | `5`, `100` | online |
+| `[sync] server` | `REPARROT_SYNC_SERVER` | `https://reparrot.com` | device |
+| `[sync] image_key_file` | `REPARROT_IMAGE_KEY` | `data/device/image.key` (on the card, never in git) | device |
+| `[sync] identity_dir` | `REPARROT_IDENTITY_DIR` | `data/device` | device |
+| `[sync] snapshot_public_key` | `REPARROT_SNAPSHOT_PUBLIC_KEY` | empty, so signatures aren't required | device |
 
 `REPARROT_CONFIG` points at a different config file. Secrets are never read from `config.toml`, so they can't be
 committed by mistake.
@@ -78,10 +87,11 @@ committed by mistake.
     - Video fields: `topic` and `sort_order` (grouping and troubleshooting order), `author`, `license`,
     `duration_seconds`, `published_on`, `thumbnail_url`, `language` (spoken), `brands[]`.
 - **model_search** (view) flattens maker + model + category into one lower-cased search text with trigram indexes.
-- **sync_snapshot** is web-only bookkeeping for disk updates (section 8).
+- **sync_snapshot**, **device** and **rate_counter** are web-only bookkeeping for disk updates and device
+  access (section 8). **sync_state** is disk-only: which snapshot the local catalog came from.
 
 Schema changes are made in `db/schema.sql`, which is idempotent (`IF NOT EXISTS`, guarded `ALTER`s) and run with
-`psql -f`. The schema is at version 4. Bump `SCHEMA_VERSION` in `api/_sync.py` when catalog tables change.
+`psql -f`. The schema is at version 5 (catalog tables unchanged since 4). Bump `SCHEMA_VERSION` in `api/_sync.py` when catalog tables change.
 
 ## 5. Data ingestion
 
@@ -148,8 +158,10 @@ The type-ahead mixes models and videos.
 | `GET /api/search?q=` | Matching models and videos |
 | `GET /api/videos` | All videos grouped by category and topic |
 | `GET /files/<id>` | Online: redirect to the source. Device: the flow in section 6 |
-| `GET /api/sync/manifest` | Latest snapshot description; ETag, so `304` when unchanged (online only) |
-| `GET /api/sync/snapshot/<version>.json.gz` | A snapshot file; immutable; `latest.json.gz` redirects (online only) |
+| `GET /api/devices/challenge` | Short-lived, server-signed registration nonce (online, device access on) |
+| `POST /api/devices/register` | Register a disk; returns `{device_id, token}` (online, device access on) |
+| `GET /api/sync/manifest` | Latest snapshot description; ETag, so `304` when unchanged. Device token required when access is on |
+| `GET /api/sync/snapshot/<version>.json.gz` | A snapshot file; immutable; `latest.json.gz` redirects. Device token required when access is on |
 | `POST /api/sync/build` | Build a snapshot now; bearer `SYNC_BUILD_TOKEN`; 404 when unset (online only) |
 
 Errors are logged with a traceback and returned as JSON: `503` if the database is unreachable, `500` otherwise.
@@ -185,26 +197,61 @@ because hosted filesystems don't survive deploys. A Postgres advisory lock preve
 
 **Integrity and trust.**
 
-- Disks only read public HTTPS endpoints. They never hold database credentials.
+- Disks only call HTTPS endpoints. They never hold database credentials.
 - Every download is checked against the manifest's sha256.
 - With `SYNC_SIGNING_KEY` set, each snapshot is signed (ed25519) over format, schema version, version name and
-  sha256. Disks carry the public key, so a snapshot arriving on a USB stick can be trusted too.
+  sha256. A disk with `snapshot_public_key` set refuses unsigned or badly signed snapshots.
   `scripts/sync_keygen.py` makes the key pair.
 - A disk refuses a snapshot whose `schema_version` is newer than its software and reports "software update
   needed" rather than applying it partly.
 
-**Disk side (planned).** A `sync` command and a "Check for updates" button that:
+### Device access: limiting scraping
 
-1. fetch the manifest, sending `If-None-Match`;
-2. on a change, download and verify the snapshot;
-3. replace the catalog tables in one transaction, so losing power mid-update leaves the old catalog intact;
-4. record the version.
+**The constraint.** Every disk boots a copy of the same card, so nothing on the card can prove a request
+comes from a real disk. A secret in the image belongs to anyone who copies the card, and any ID a disk reports
+can be invented. The goal is therefore: every caller is identified, rate-limited and revocable, and minting
+identities is slow. It is not a guarantee that only real disks get in. (Tying a disk to a purchase, for example
+an order number entered at setup, is the stronger next tier; registration can accept that later without
+changing disks.)
 
-Downloaded PDFs are untouched because they're keyed by URL. Options to decide:
+**How it works** (switched on by setting `DEVICE_IMAGE_KEYS` on the web service; until then sync stays open):
 
-- pre-download newly listed manuals within a disk-space budget;
-- `sync --from-file` for USB updates;
-- whether code updates should ever travel this way (recommendation: no, keep them separate).
+1. **First run.** The disk makes its own ed25519 key pair and reads its board serial (Raspberry Pi CPU serial)
+   and the shared image key from the card.
+2. **Registration.** It fetches a server-signed nonce (disks have no real-time clock, so client timestamps can't
+   be trusted). It then posts its public key and serial, an HMAC of the message using the image key ("this is
+   our card image"), and a signature with its own key ("I hold this identity").
+3. **Token.** The server returns a device token. Only its sha256 is stored, and the disk keeps it in a file
+   only its user can read.
+4. **Registration limits.** New identities are limited per network per day (default 5) and overall per hour
+   (default 100). Re-registering an existing key, for example after losing the token, rotates its token and
+   doesn't count. A new key from the same board serial (a re-flashed card) retires the old identity.
+5. **Sync.** Calls carry `Authorization: Bearer <token>`. They are checked against revocation and per-device
+   quotas (default 12 manifest checks an hour, 10 snapshot downloads a day), and over-quota calls get `429` with
+   `Retry-After`. A disk whose token is unknown re-registers automatically.
+6. **Admin.** `scripts/devices.py` lists devices and today's busiest counters, revokes or restores a device,
+   or revokes every device registered with a leaked image key.
+
+**Rotating the image key.** Each new card image can get a new key (`sync_keygen.py --image-key`).
+`DEVICE_IMAGE_KEYS` holds several keys separated by commas, so old and new images both work during a
+changeover. Already-registered disks keep working because their token, not the image key, is what sync checks.
+
+**Client IPs behind Cloudflare.** Per-network limits use `CF-Connecting-IP`. Because anyone can send that header
+straight to the Render URL, a Cloudflare Transform Rule adds `X-Reparrot-Origin: <CF_ORIGIN_SECRET>` to every
+request. With the secret set, the header is trusted only when it is present. IPs are stored only as salted hashes.
+
+**What it doesn't stop:** the public website shows the same catalog to anyone. Protecting the website itself is
+Cloudflare's job (rate limiting and bot rules on `/api/*`).
+
+**Disk side** (`scripts/device_sync.py`, run at boot and daily):
+
+1. register if needed;
+2. fetch the manifest with `If-None-Match`;
+3. on a change, download and verify the snapshot;
+4. replace the catalog tables and record the version in `sync_state`, all in one transaction, so losing power
+   mid-update leaves the old catalog intact.
+
+`--status` shows the identity and catalog version. Downloaded PDFs are untouched because they're keyed by URL.
 
 ## 9. Deployment and operations
 
@@ -214,13 +261,16 @@ Downloaded PDFs are untouched because they're keyed by URL. Options to decide:
   `gunicorn --chdir api index:app --bind 0.0.0.0:$PORT --workers 2 --timeout 120`.
 - Health check: `/api/health`.
 - Environment: `DATABASE_URL` (the Render **internal** database URL), `SYNC_BUILD_TOKEN`, and optionally
-  `SYNC_SIGNING_KEY`.
+  `SYNC_SIGNING_KEY`, `DEVICE_IMAGE_KEYS` and `CF_ORIGIN_SECRET`.
 - Every push to `main` redeploys.
 
 **Database changes.** Run `db/schema.sql` against the Render database (external URL) before deploying code that
 needs it, then re-run seed or import scripts as needed. All of them are safe to repeat.
 
-**DNS.** reparrot.com is on Cloudflare, pointing at the Render service (Render's custom-domain setup).
+**Cloudflare.** reparrot.com is proxied by Cloudflare to the Render service (Render's custom-domain setup).
+
+- A Transform Rule adds the `X-Reparrot-Origin` request header (value `CF_ORIGIN_SECRET`).
+- A rate-limiting rule on `/api/*` protects the public site.
 
 **GitHub Actions.**
 
@@ -240,8 +290,11 @@ needs it, then re-run seed or import scripts as needed. All of them are safe to 
 
 ## 10. Security and licensing
 
-- **No credentials on disks.** Disks read only public endpoints. The build endpoint needs a token, compared in
-  constant time, and is disabled without one.
+- **No database credentials on disks.** Each disk holds only its own device token and key pair, plus the shared
+  image key, which is treated as eventually public. The build endpoint needs a token, compared in constant time,
+  and is disabled without one.
+- **Device access** (section 8): per-device tokens stored hashed, quotas, registration limits, revocation.
+- **This repository is public.** Image keys, tokens and signing keys must never be committed.
 - **No open proxy.** Device mode fetches only URLs that are already in the catalog, as direct PDFs, with size
   and content checks.
 - **Secrets** live only in environment variables (Render, GitHub secrets), never in `config.toml` or git.
@@ -253,16 +306,17 @@ needs it, then re-run seed or import scripts as needed. All of them are safe to 
 
 ## 11. Roadmap and open questions
 
-1. Disk-side sync client, including the USB-stick path and signature checking (section 8).
-2. Local copies of videos for disks, with attribution kept alongside.
-3. More brands, and generators, which have no data yet.
-4. A periodic link checker that fills in `last_checked` and `http_status`.
-5. Batched writes in the Toyota seed. It currently writes in one long transaction at the end, which is slow over
+1. On the disk: a systemd timer for `device_sync.py`, and a "Check for updates" button in the UI.
+2. Stronger device access if needed: activation with an order number at setup.
+3. Local copies of videos for disks, with attribution kept alongside.
+4. More brands, and generators, which have no data yet.
+5. A periodic link checker that fills in `last_checked` and `http_status`.
+6. Batched writes in the Toyota seed. It currently writes in one long transaction at the end, which is slow over
    the network.
-6. Repository housekeeping: make `main` the default branch and delete `direct-pdf-manuals`.
+7. Optional: applying a snapshot from a USB stick, for disks that rarely go online.
 
-Open questions: how often disks are online; whether disks should report anonymous sync status; the disk-space
-budget for automatic pre-downloads.
+Open questions: how often disks are online; the disk-space budget for automatic pre-downloads of newly listed
+manuals.
 
 ## 12. Keeping this document current
 

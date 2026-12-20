@@ -108,7 +108,7 @@ class Svg:
 def architecture():
     s = Svg(1110, 660, "Reparrot system architecture")
     s.box(20, 70, 160, 70, "Visitor's browser", ["reparrot.com"], "ext")
-    s.box(230, 70, 150, 70, "Cloudflare DNS", ["reparrot.com → Render"], "infra")
+    s.box(230, 62, 150, 86, "Cloudflare", ["proxy for reparrot.com", "rate limits", "adds origin header"], "infra")
     s.box(440, 40, 300, 150, "Reparrot web service",
           ['Render · mode = "online"', "gunicorn → Flask (api/index.py)", "UI: public/ (HTML, CSS, JS)",
            "`/api/*   /api/sync/*"], "core")
@@ -123,7 +123,8 @@ def architecture():
     s.box(230, 480, 510, 140, 'Prepper Disk  ·  mode = "device"',
           ["Same Flask app and UI", "Local PostgreSQL: a copy of the catalog",
            "ManualStore: data/manuals/<ab>/<sha256>.pdf",
-           "/files/<id>: serve the stored PDF, or fetch it, keep it, serve it"], "device")
+           "/files/<id>: serve the stored PDF, or fetch it, keep it, serve it",
+           "device_sync.py: register, check for updates, apply"], "device")
     s.box(20, 515, 160, 70, "Disk owner's browser", ["local Wi-Fi / LAN"], "ext", size=13)
 
     s.arrow([(105, 70), (105, 22), (960, 22), (960, 40)], "opens manual PDFs and videos directly at the source",
@@ -134,13 +135,13 @@ def architecture():
     s.arrow([(380, 290), (410, 290), (410, 150), (440, 150)])
     s.arrow([(965, 340), (965, 385)], "fetch", at=(975, 367), anchor="start")
     s.arrow([(850, 430), (680, 430), (680, 330)], "upsert, then\nrebuild snapshot", at=(765, 416))
-    s.arrow([(470, 480), (470, 190)], "catalog sync\nGET /api/sync/*", at=(480, 372), anchor="start", dashed=True)
+    s.arrow([(470, 480), (470, 190)], "register once, then\ncatalog sync with\na device token", at=(480, 372),
+            anchor="start")
     s.arrow([(740, 550), (1095, 550), (1095, 100), (1080, 100)],
             "downloads a manual the first\ntime it's opened, then keeps it", at=(918, 535))
     s.arrow([(180, 550), (230, 550)])
     s.legend(650, [("core", "Web (online mode)"), ("device", "Prepper Disk (device mode)"), ("data", "Database"),
-                   ("infra", "Infrastructure & scripts"), ("ext", "Outside parties"),
-                   ("planned", "planned (disk-side client)")])
+                   ("infra", "Infrastructure & scripts"), ("ext", "Outside parties")])
     s.save("architecture")
 
 
@@ -180,13 +181,13 @@ def manual_open():
 
 
 def sync_sequence():
-    s = Svg(1060, 690, "Catalog sync: building and downloading snapshots")
+    s = Svg(1060, 930, "Catalog sync: building snapshots, registering a disk, updating it")
     cols = {"trig": 130, "web": 420, "db": 680, "disk": 930}
     heads = [("trig", "Scripts / GitHub Actions", "infra"), ("web", "Reparrot web (online)", "core"),
-             ("db", "PostgreSQL · sync_snapshot", "data"), ("disk", "Prepper Disk (device)", "device")]
+             ("db", "PostgreSQL (web)", "data"), ("disk", "Prepper Disk (device)", "device")]
     for key, label, kind in heads:
         s.box(cols[key] - 110, 20, 220, 46, label, [], kind, size=13)
-        s.line([(cols[key], 66), (cols[key], 670)])
+        s.line([(cols[key], 66), (cols[key], 910)])
 
     def band(y, label):
         s.parts.append(f'<rect x="12" y="{y - 15}" width="1036" height="22" rx="4" fill="#f6f5f1"/>')
@@ -197,26 +198,37 @@ def sync_sequence():
         pad = 6 if x2 > x1 else -6
         s.arrow([(x1, y), (x2 - pad, y)], label, at=((x1 + x2) / 2, y - 7), dashed=dashed, mono=mono)
 
-    band(95, "Building a snapshot  (built)")
+    band(95, "1. Building a snapshot")
     msg(130, "trig", "web", "POST /api/sync/build  (nightly, bearer token)", mono=True)
     s.note(30, 145, 200, 40, ["seed/import scripts call the", "same builder directly"])
     msg(215, "web", "db", "read the catalog tables")
     s.note(440, 230, 400, 56, ["Serialize to gzipped JSON (byte-for-byte deterministic).",
                                "Same sha256 as the latest snapshot → nothing new.",
                                "Otherwise sign it (if a key is set)."])
-    msg(315, "web", "db", "INSERT snapshot, keep the newest 14")
+    msg(315, "web", "db", "INSERT sync_snapshot, keep the newest 14")
 
-    band(360, "Updating a disk  (disk-side client planned)")
-    msg(400, "disk", "web", "GET /api/sync/manifest   If-None-Match: <sha256 it has>", mono=True)
-    msg(430, "web", "db", "latest snapshot row")
-    msg(462, "web", "disk", "304 Not Modified → done; nothing downloaded", dashed=True)
-    msg(494, "web", "disk", "200 {version, sha256, schema_version, signature}", dashed=True, mono=True)
-    s.note(800, 506, 250, 40, ["schema version supported?", "signature valid (if required)?"])
-    msg(575, "disk", "web", "GET /api/sync/snapshot/<version>.json.gz", mono=True)
-    msg(605, "web", "disk", "gzipped JSON, ~105 KB (immutable, cacheable)", dashed=True)
-    s.note(735, 618, 315, 56, ["check sha256 → one transaction:",
-                               "replace catalog tables, record version.",
-                               "Stored PDFs untouched (keyed by URL)."])
+    band(360, "2. Registering a disk  (first run; only when DEVICE_IMAGE_KEYS is set)")
+    s.note(735, 375, 315, 40, ["first boot: make an ed25519 key pair;", "read board serial + shared image key"])
+    msg(450, "disk", "web", "GET /api/devices/challenge", mono=True)
+    msg(478, "web", "disk", "server-signed nonce, valid 10 min", dashed=True)
+    msg(515, "disk", "web", "POST /api/devices/register  {public_key, serial, nonce,", mono=True)
+    s.text(675, 530, "proof = HMAC(image key), signature = device key}", size=11.5, anchor="middle", mono=True,
+           halo=True)
+    s.note(440, 545, 270, 56, ["check nonce, image key, signature;",
+                               "limit new devices per network/day",
+                               "and overall per hour"])
+    msg(625, "web", "db", "INSERT device (token stored hashed)")
+    msg(655, "web", "disk", "{device_id, token}  (kept on the disk, mode 600)", dashed=True)
+
+    band(700, "3. Updating a disk  (at boot and daily)")
+    msg(735, "disk", "web", "GET /api/sync/manifest  Bearer token, If-None-Match", mono=True)
+    msg(763, "web", "db", "token valid? not revoked? within quota?")
+    msg(791, "web", "disk", "304 up to date  ·  200 manifest  ·  401 → register again  ·  429 later",
+        dashed=True)
+    msg(828, "disk", "web", "GET /api/sync/snapshot/<version>.json.gz  (Bearer token)", mono=True)
+    msg(856, "web", "disk", "gzipped JSON, ~105 KB", dashed=True)
+    s.note(735, 866, 315, 56, ["check schema, signature (if required), sha256", "→ one transaction: replace catalog,",
+                               "record version. Stored PDFs untouched."])
     s.save("sync-sequence")
 
 
@@ -266,8 +278,11 @@ def data_model():
                                "(CHECK num_nonnulls ≥ 1).", "Unique: (model, variant, url).",
                                "", "model_search (view): flattened", "maker + model + category text for",
                                "trigram search (pg_trgm, unaccent)."])
-    s.note(740, 528, 300, 58, ["Standalone: one row per published", "catalog snapshot. Not in the snapshot",
-                               "itself; disks never receive it."])
+    s.note(740, 528, 300, 92, ["Not copied to disks. Also web-only:",
+                               "device (registered disks; token and IPs",
+                               "stored hashed), rate_counter (quotas).",
+                               "Disk-only: sync_state (which snapshot",
+                               "the local catalog came from)."])
     s.text(20, 640, "Arrows point from a reference to the row it refers to (many → one).", size=11.5, fill=MUTED)
     s.legend(668, [("data", "Catalog tables (copied to disks)"), ("infra", "Web-only (sync)")])
     s.save("data-model")

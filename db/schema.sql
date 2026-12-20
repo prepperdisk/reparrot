@@ -1,5 +1,5 @@
 -- Reparrot: product manual & video directory
--- Schema version 4. Bump SCHEMA_VERSION in api/_sync.py whenever this file changes the catalog tables.
+-- Schema version 5 (catalog tables unchanged since v4). Bump SCHEMA_VERSION in api/_sync.py whenever this file changes the catalog tables.
 -- Hierarchy: category (tree) -> manufacturer -> product_model -> product_variant (year/trim/etc.) -> resources
 
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
@@ -180,4 +180,45 @@ CREATE TABLE IF NOT EXISTS sync_snapshot (
     key_id          text,
     created_at      timestamptz NOT NULL DEFAULT now(),
     data            bytea NOT NULL               -- gzipped JSON
+);
+
+-- v5: Prepper Disk registration and per-device quotas (online mode), and the disk's own sync state.
+-- A disk registers once (first boot) and gets a device token; sync calls must carry it once the web
+-- service has DEVICE_IMAGE_KEYS set. Tokens are stored hashed; IPs are stored as salted hashes.
+CREATE TABLE IF NOT EXISTS device (
+    id              serial PRIMARY KEY,
+    public_key      text NOT NULL UNIQUE,          -- ed25519, generated on the disk at first boot
+    board_serial    text,                          -- e.g. Raspberry Pi CPU serial (identifies, doesn't prove)
+    machine_id      text,
+    software        text,                          -- software version the disk reported
+    image_key_id    text,                          -- which shared image key it registered with
+    token_hash      text NOT NULL UNIQUE,          -- sha256 of the bearer token
+    registered_ip   text,                          -- salted sha256
+    created_at      timestamptz NOT NULL DEFAULT now(),
+    token_issued_at timestamptz NOT NULL DEFAULT now(),
+    last_seen_at    timestamptz,
+    last_ip         text,                          -- salted sha256
+    last_version    text,                          -- snapshot version it last fetched
+    revoked_at      timestamptz,
+    revoked_reason  text
+);
+CREATE INDEX IF NOT EXISTS device_board_serial_idx ON device(board_serial);
+
+-- Fixed-window counters: per device (sync quotas) and per IP / global (registration limits).
+CREATE TABLE IF NOT EXISTS rate_counter (
+    bucket          text NOT NULL,                 -- e.g. 'manifest:42', 'register-ip:<hash>'
+    window_start    timestamptz NOT NULL,
+    count           int NOT NULL DEFAULT 0,
+    PRIMARY KEY (bucket, window_start)
+);
+
+-- Device mode: which snapshot this disk's catalog came from (one row). Written in the same
+-- transaction that replaces the catalog, so it can never disagree with the data.
+CREATE TABLE IF NOT EXISTS sync_state (
+    id              boolean PRIMARY KEY DEFAULT true CHECK (id),
+    version         text NOT NULL,
+    sha256          text NOT NULL,
+    schema_version  int  NOT NULL,
+    applied_at      timestamptz NOT NULL DEFAULT now(),
+    source          text                           -- server URL, or 'file:<name>'
 );

@@ -115,6 +115,11 @@ hand with `scripts/build_snapshot.py`. An unchanged catalog never creates a new 
 private key in the web service's `SYNC_SIGNING_KEY` env var; ship the public key on disks. The signature covers
 format, schema version, version name and sha256.
 
+**Device access (anti-scraping):** set `DEVICE_IMAGE_KEYS` on the web service and sync requires a per-device
+token. Disks register on first run (`scripts/device_sync.py`) using the shared image key on the card
+(`data/device/image.key`, never committed; this repo is public). Per-device quotas and per-network registration
+limits apply. `scripts/devices.py` lists and revokes devices. Details are in `docs/design.md` §8.
+
 **Environment (web service):** `SYNC_BUILD_TOKEN` (any long random string, also a GitHub Actions secret),
 `SYNC_SIGNING_KEY` (optional). Secrets never go in `config.toml`.
 
