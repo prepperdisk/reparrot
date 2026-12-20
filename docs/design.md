@@ -2,7 +2,7 @@
 
 **Manuals, guides and videos to help you repair it.**
 
-Status: living document · Last updated: 2026-12-19 (Honda, Audi, Chevrolet, GMC, owner uploads) · Source: `docs/design.md` (PDF: `docs/Reparrot-Design.pdf`)
+Status: living document · Last updated: 2026-12-19 (Chevrolet, GMC, owner uploads, catalog refresh, video look, site password) · Source: `docs/design.md` (PDF: `docs/Reparrot-Design.pdf`)
 
 ## 1. Purpose and scope
 
@@ -41,7 +41,7 @@ Current content, model years 2000–2027:
 | Database | PostgreSQL 17 with `pg_trgm` and `unaccent` | `db/schema.sql` |
 | Data loading | Seed, import, prefetch and snapshot scripts | `scripts/` |
 | Hosting | Render web service and Render Postgres; Cloudflare DNS | Render dashboard |
-| Automation | GitHub Actions (nightly snapshot, design PDF) | `.github/workflows/` |
+| Automation | GitHub Actions (nightly snapshot, monthly catalog refresh, design PDF) | `.github/workflows/` |
 
 Design principles:
 
@@ -66,6 +66,7 @@ environment variable overrides it; Render runs online mode. A Prepper Disk ships
 | `[device] download_timeout_s` | | `180` | device |
 | (secret, env only) | `SYNC_BUILD_TOKEN` | unset, so build endpoint is off | online |
 | (secret, env only) | `SYNC_SIGNING_KEY` | unset, so snapshots are unsigned | online |
+| (secret, env only) | `SITE_PASSWORD` | unset, so the site is public | both |
 | (secret, env only) | `DEVICE_IMAGE_KEYS` | unset, so sync is open and registration is off | online |
 | (secret, env only) | `CF_ORIGIN_SECRET` | unset, so `CF-Connecting-IP` is trusted as is | online |
 | (env only) | `DEVICE_IP_SALT` | derived from the image keys | online |
@@ -331,6 +332,10 @@ needs it, then re-run seed or import scripts as needed. All of them are safe to 
 **GitHub Actions.**
 
 - `nightly-snapshot.yml` (secret `SYNC_BUILD_TOKEN`).
+- `monthly-catalog-refresh.yml` re-runs every brand's seed against the production database on the 3rd of each
+  month (secret `DATABASE_URL`, the external URL; optional `SYNC_SIGNING_KEY`). It picks up new NHTSA models
+  and years and newly published manuals. Seeds run one at a time, and a failed one doesn't stop the rest; the
+  job fails at the end so GitHub emails a notice. "Run workflow" can run chosen seeds by hand.
 - `design-doc.yml` rebuilds this PDF when its sources change.
 - Scheduled workflows run only on the repository's **default branch**, which should be `main`.
 
@@ -349,6 +354,11 @@ needs it, then re-run seed or import scripts as needed. All of them are safe to 
 - **No database credentials on disks.** Each disk holds only its own device token and key pair, plus the shared
   image key, which is treated as eventually public. The build endpoint needs a token, compared in constant time,
   and is disabled without one.
+- **Site password** (pre-launch). With `SITE_PASSWORD` set, every page and API call needs a sign-in at `/login`.
+  The cookie is an HMAC of the password (HttpOnly, 30 days), so changing the password signs everyone out. Every
+  try counts toward a limit of 20 per address per hour, checked before the password. Pages carry
+  `X-Robots-Tag: noindex`. Still open: `/api/health` (Render's check) and `/api/sync/*` and `/api/devices/*`,
+  so Prepper Disks keep updating; set `DEVICE_IMAGE_KEYS` to lock those down as well.
 - **Device access** (section 8): per-device tokens stored hashed, quotas, registration limits, revocation.
 - **This repository is public.** Image keys, tokens and signing keys must never be committed.
 - **No open proxy.** Device mode fetches only URLs that are already in the catalog, as direct PDFs, with size

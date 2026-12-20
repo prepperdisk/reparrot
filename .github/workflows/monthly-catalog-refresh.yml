@@ -1,0 +1,60 @@
+# Monthly catalog refresh: re-runs every brand's seed script against the production database, so new
+# models and model years from NHTSA, and manuals the makers have newly published, appear on their own.
+# Each seed is idempotent and leaves existing data alone when its source is down or blocking, and each
+# one rebuilds the Prepper Disk snapshot when it finishes.
+#
+# Setup (GitHub repo -> Settings -> Secrets and variables -> Actions):
+#   Secret DATABASE_URL      the Render database's External Database URL
+#   Secret SYNC_SIGNING_KEY  optional; same value as on the web service, so rebuilt snapshots are signed
+# Scheduled workflows only run on the repository's default branch.
+name: Monthly catalog refresh
+
+on:
+  schedule:
+    - cron: "41 9 3 * *"   # 09:41 UTC on the 3rd of each month
+  workflow_dispatch:
+    inputs:
+      seeds:
+        description: "Seeds to run (space-separated)"
+        default: "toyota honda gm audi"
+
+concurrency:
+  group: catalog-refresh   # never two refreshes at once (NHTSA blocks bursts)
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Run seeds
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SYNC_SIGNING_KEY: ${{ secrets.SYNC_SIGNING_KEY }}
+          SEEDS: ${{ inputs.seeds || 'toyota honda gm audi' }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::notice::DATABASE_URL secret not set; skipping."
+            exit 0
+          fi
+          set -o pipefail   # a seed's own exit status, not grep's
+          failed=""
+          # One at a time, and keep going if one fails, so one blocked source doesn't stop the others.
+          for s in $SEEDS; do
+            echo "::group::seed_$s"
+            if ! python "scripts/seed_$s.py" 2>&1 | grep -v " docs: "; then
+              failed="$failed $s"
+              echo "::error::seed_$s failed; its existing data was left as it was"
+            fi
+            echo "::endgroup::"
+          done
+          if [ -n "$failed" ]; then
+            echo "Failed:$failed"
+            exit 1
+          fi

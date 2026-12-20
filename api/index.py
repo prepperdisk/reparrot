@@ -564,6 +564,95 @@ def sync_build():
     return jsonify(result)
 
 
+# ---------- Site password (SITE_PASSWORD): keep the whole site private before launch ----------
+SITE_COOKIE = "rp_site"
+SITE_OPEN_PATHS = ("/api/health", "/api/sync/", "/api/devices/", "/login", "/logo.svg")  # health check, disks
+LOGIN_TRIES_PER_HOUR = 20  # per IP
+
+
+def _site_token() -> str:
+    """Cookie value: an HMAC of the password, so changing SITE_PASSWORD signs everyone out."""
+    return hmac.new(CONFIG.site_password.encode(), b"reparrot-site-v1", "sha256").hexdigest()
+
+
+@app.before_request
+def _site_gate():
+    if not CONFIG.site_password or request.path.startswith(SITE_OPEN_PATHS):
+        return None
+    if hmac.compare_digest(request.cookies.get(SITE_COOKIE, ""), _site_token()):
+        return None
+    if request.path.startswith(("/api/", "/files/")):
+        return jsonify({"error": "This site is private for now. Sign in first."}), 401
+    return redirect("/login")
+
+
+@app.after_request
+def _site_noindex(resp):
+    if CONFIG.site_password:
+        resp.headers["X-Robots-Tag"] = "noindex, nofollow"
+    return resp
+
+
+def _login_page(error: str = "", status: int = 200):
+    page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Reparrot — sign in</title><link rel="icon" href="/logo.svg">
+<style>
+  :root {{ color-scheme: light dark; --bg:#f6f5f1; --card:#fff; --ink:#1b1d1f; --muted:#646a70; --line:#e3e1da;
+           --accent:#1f6f5c; --accent-ink:#fff; --err:#b3261e; }}
+  @media (prefers-color-scheme: dark) {{ :root {{ --bg:#131516; --card:#1c1f21; --ink:#ecebe7; --muted:#9aa0a5;
+           --line:#2c3033; --accent:#5cc3a5; --accent-ink:#0d1f1a; --err:#ff8a80; }} }}
+  body {{ margin:0; min-height:100vh; display:grid; place-items:center; background:var(--bg); color:var(--ink);
+          font:16px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }}
+  form {{ background:var(--card); border:1px solid var(--line); border-radius:12px; padding:28px; width:min(340px, 90vw);
+          display:grid; gap:12px; }}
+  .brand {{ display:flex; align-items:center; gap:10px; font-weight:700; font-size:22px; }}
+  p {{ margin:0; color:var(--muted); font-size:14px; }}
+  input {{ font:inherit; padding:10px 12px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--ink); }}
+  button {{ font:inherit; font-weight:600; padding:10px; border:0; border-radius:8px; background:var(--accent);
+            color:var(--accent-ink); cursor:pointer; }}
+  .err {{ color:var(--err); }}
+  .tm {{ font-size:12px; text-align:center; margin-top:6px; }}
+</style></head><body>
+<form method="post" action="/login">
+  <div class="brand"><img src="/logo.svg" alt="" width="40" height="40"> Reparrot</div>
+  <p>This site isn't public yet. Enter the password to continue.</p>
+  {f'<p class="err" role="alert">{html.escape(error)}</p>' if error else ""}
+  <input type="password" name="password" placeholder="Password" aria-label="Password" autofocus required
+         autocomplete="current-password">
+  <button type="submit">Sign in</button>
+  <p class="tm">Reparrot.com is a trademark of Stable Ground Technology, LLC</p>
+</form></body></html>"""
+    return page, status, {"Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store"}
+
+
+@app.get("/login")
+def login_form():
+    if not CONFIG.site_password:
+        return redirect("/")
+    return _login_page()
+
+
+@app.post("/login")
+def login_submit():
+    if not CONFIG.site_password:
+        return redirect("/")
+    # Every attempt counts, checked before the password, so guessing stops at the limit.
+    bucket = "login:" + (_devices.hash_ip(_client_ip(), CONFIG.device_ip_salt) or "unknown")
+    with psycopg.connect(CONFIG.database_url) as conn:
+        tries = _devices.bump(conn, bucket, "hour")
+    if tries > LOGIN_TRIES_PER_HOUR:
+        log.warning("Site sign-in blocked: %d tries this hour from one address", tries)
+        return _login_page("Too many tries. Try again in an hour.", 429)
+    if hmac.compare_digest(request.form.get("password", "").encode(), CONFIG.site_password.encode()):
+        resp = redirect("/")
+        resp.set_cookie(SITE_COOKIE, _site_token(), max_age=30 * 86400, httponly=True, samesite="Lax",
+                        secure=request.is_secure or request.headers.get("X-Forwarded-Proto") == "https")
+        return resp
+    log.warning("Wrong site password (%d tries this hour from one address)", tries)
+    return _login_page("Wrong password.", 401)
+
+
 # Static frontend (Vercel serves /public itself; this is for local dev)
 @app.get("/")
 @app.get("/<path:p>")

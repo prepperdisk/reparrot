@@ -27,6 +27,7 @@ class Config:
     device_image_keys: list[str]  # DEVICE_IMAGE_KEYS: comma-separated (old,new while rotating)
     device_ip_salt: str           # DEVICE_IP_SALT: salt for stored IP hashes
     cf_origin_secret: str | None  # CF_ORIGIN_SECRET: header Cloudflare adds; makes CF-Connecting-IP trusted
+    site_password: str | None     # SITE_PASSWORD: when set, the whole site needs this password (pre-launch)
     manifest_per_hour: int
     snapshot_per_day: int
     registrations_per_ip_per_day: int
@@ -93,6 +94,7 @@ def load() -> Config:
         device_image_keys=image_keys,
         device_ip_salt=env.get("DEVICE_IP_SALT") or "reparrot:" + ",".join(sorted(image_keys)),
         cf_origin_secret=env.get("CF_ORIGIN_SECRET") or None,
+        site_password=env.get("SITE_PASSWORD") or None,
         manifest_per_hour=int(sync.get("manifest_per_hour", 12)),
         snapshot_per_day=int(sync.get("snapshot_per_day", 10)),
         registrations_per_ip_per_day=int(sync.get("registrations_per_ip_per_day", 5)),

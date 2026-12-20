@@ -94,17 +94,23 @@ function videoCard(v, { showAppliance = false } = {}) {
 // groups: [{slug, name, count, topics: [{topic, videos}]}]
 function videoSections(groups, { appliancesAsHeadings = true } = {}) {
   return groups.map((g) => `<section class="vsection" id="v-${esc(g.slug)}">
-    ${appliancesAsHeadings ? `<h2><a href="#/videos/${esc(g.slug)}">${esc(g.name)}</a> <span class="count">${g.count} video${g.count === 1 ? "" : "s"}</span></h2>` : ""}
+    ${appliancesAsHeadings ? `<h2 class="vhead">${aIcon(g.slug)}<a href="#/videos/${esc(g.slug)}">${esc(g.name)}</a> <span class="count">${g.count} video${g.count === 1 ? "" : "s"}</span></h2>` : ""}
     <div class="tgrid">${g.topics.map((t) => `<div class="tblock span${Math.min(t.videos.length, 3)}">
-      <h3 class="topic">${esc(t.topic)} ${t.videos.length > 1 ? `<span class="count">${t.videos.length}</span>` : ""}</h3>
+      <h3 class="topic"><span class="tplay" aria-hidden="true">▶</span>${esc(t.topic)} ${t.videos.length > 1 ? `<span class="count">${t.videos.length}</span>` : ""}</h3>
       <div class="tcards">${t.videos.map((v) => videoCard(v)).join("")}</div></div>`).join("")}</div>
   </section>`).join("");
 }
 
+// Video sections get their own look: a red play badge and an icon per appliance
+const APPLIANCE_ICON = { refrigerators: "🧊", washers: "🫧", dryers: "🌀", dishwashers: "🍽️", "ranges-ovens": "🔥",
+  microwaves: "⏲️", vacuums: "🧹" };
+const VBADGE = '<span class="vbadge" aria-hidden="true">▶</span>';
+const aIcon = (slug) => APPLIANCE_ICON[slug] ? `<span class="aico" aria-hidden="true">${APPLIANCE_ICON[slug]}</span>` : "";
+
 const CC_NOTE = `<p class="note">Videos are shared by their creators under Creative Commons licenses (CC BY: free to reuse with credit to the creator). Each card links to the original on YouTube.</p>`;
 
 const countLabel = (k) => [k.model_count ? `${k.model_count}` : (k.video_count ? "" : "0"),
-  k.video_count ? `${k.video_count} ▶` : ""].filter(Boolean).join(" · ");
+  k.video_count ? `${k.video_count} <span class="vplay" aria-hidden="true">▶</span>` : ""].filter(Boolean).join(" · ");
 
 function modelGrid(models, { showMake = true } = {}) {
   if (!models.length) return `<p class="empty">No products here yet.</p>`;
@@ -126,10 +132,15 @@ async function home() {
       ${c.slug === "automobiles" && mfrs.length ? `<p class="brands">Brands: ${mfrs.map((m) =>
         `<a href="#/c/automobiles/${m.slug}">${esc(m.name)}</a>`).join(" · ")}</p>` : ""}
     </div>`).join("")}</div>
-    ${vids.length ? `<h2>How-to repair videos <a class="more" href="#/videos">See all ›</a></h2>
-    <div class="grid">${vids.map((g) => `<a class="card vtile" href="#/videos/${g.slug}">
-      <h3>${esc(g.name)}</h3><span class="count">${g.count} video${g.count === 1 ? "" : "s"}</span>
-      <ul>${g.topics.slice(0, 4).map((t) => `<li>${esc(t.topic)}</li>`).join("")}</ul></a>`).join("")}</div>` : ""}
+    ${vids.length ? `<h2 class="vhead">${VBADGE}How-to repair videos <a class="more" href="#/videos">See all ›</a></h2>
+    <div class="grid">${vids.map((g) => {
+      const thumbs = g.topics.flatMap((t) => t.videos).filter((v) => v.thumbnail_url).slice(0, 3);
+      return `<a class="card vtile" href="#/videos/${g.slug}">
+      ${thumbs.length ? `<span class="vstrip n${thumbs.length}">${thumbs.map((v) => `<img src="${esc(v.thumbnail_url)}" alt="" loading="lazy">`).join("")}
+        <span class="play" aria-hidden="true">▶</span></span>` : ""}
+      <h3>${aIcon(g.slug)}${esc(g.name)}</h3><span class="count">${g.count} video${g.count === 1 ? "" : "s"}</span>
+      <ul>${g.topics.slice(0, 4).map((t) => `<li><span class="tplay" aria-hidden="true">▶</span>${esc(t.topic)}</li>`).join("")}</ul></a>`;
+    }).join("")}</div>` : ""}
     <h2>Browse by brand</h2>
     <div class="chips">${mfrs.map((m) => `<a class="chip" href="#/b/${m.slug}">${esc(m.name)} <span class="count">${m.model_count}</span></a>`).join("")}</div>`;
 }
@@ -147,7 +158,7 @@ async function categoryView(slug, filterMake) {
   const make = filterMake ? makes.find((b) => b.slug === filterMake) : null;
   const models = make ? c.models.filter((m) => m.manufacturer_slug === filterMake) : c.models;
   const nVideos = c.videos.reduce((n, g) => n + g.count, 0);
-  const videosHtml = nVideos ? `<h2>How-to videos <span class="count">${nVideos}</span></h2>
+  const videosHtml = nVideos ? `<h2 class="vhead">${VBADGE}How-to videos <span class="count">${nVideos}</span></h2>
     ${videoSections(c.videos, { appliancesAsHeadings: c.videos.length > 1 })}${CC_NOTE}` : "";
   const trail = [["#/", "Home"]];
   if (c.parent) trail.push([`#/c/${c.parent.slug}`, c.parent.name]);
@@ -183,11 +194,11 @@ async function videosView(slug) {
   const name = slug ? groups[0].name : null;
   document.title = `${name ? name + " " : ""}how-to repair videos — Reparrot`;
   app.innerHTML = `${crumbs([["#/", "Home"], slug ? ["#/videos", "How-to videos"] : [null, "How-to videos"], ...(slug ? [[null, name]] : [])])}
-    <h1>${name ? `${esc(name)}: how-to videos` : "How-to repair videos"}</h1>
+    <h1 class="vhead">${slug ? aIcon(slug) : VBADGE}${name ? `${esc(name)}: how-to videos` : "How-to repair videos"}</h1>
     <p class="sub">${total} video${total === 1 ? "" : "s"}, organized ${slug ? "by problem" : "by appliance and problem"}.</p>
-    <div class="chips"><a class="chip ${slug ? "" : "on"}" href="#/videos">All</a>
+    <div class="chips vchips"><a class="chip ${slug ? "" : "on"}" href="#/videos">All</a>
       ${all.map((g) => `<a class="chip ${g.slug === slug ? "on" : ""}" href="#/videos/${g.slug}">${esc(g.name)} <span class="count">${g.count}</span></a>`).join("")}</div>
-    ${slug ? `<div class="chips topics">${groups[0].topics.map((t, i) => `<a class="chip" href="#" data-jump="t-${i}">${esc(t.topic)} <span class="count">${t.videos.length}</span></a>`).join("")}</div>` : ""}
+    ${slug ? `<div class="chips topics vchips">${groups[0].topics.map((t, i) => `<a class="chip" href="#" data-jump="t-${i}">${esc(t.topic)} <span class="count">${t.videos.length}</span></a>`).join("")}</div>` : ""}
     ${videoSections(groups, { appliancesAsHeadings: !slug })}
     ${CC_NOTE}`;
   // Topic jump links (hash routing is taken, so scroll in-page)
@@ -312,7 +323,7 @@ async function searchView(q) {
     ${d.results.length ? `${vids.length ? "<h2>Products</h2>" : ""}<div class="models">${d.results.map((m) => `<a class="model" href="${modelHref(m, d.year)}">
       <b>${d.year ? d.year + " " : ""}${esc(m.manufacturer_name)} ${esc(m.model_name)}</b>
       <small>${esc(years(m))} · ${esc(m.category_name)}</small></a>`).join("")}</div>` : ""}
-    ${vids.length ? `<h2>How-to videos</h2><div class="vgrid">${vids.map((v) => videoCard(v, { showAppliance: true })).join("")}</div>` : ""}
+    ${vids.length ? `<h2 class="vhead">${VBADGE}How-to videos</h2><div class="vgrid">${vids.map((v) => videoCard(v, { showAppliance: true })).join("")}</div>` : ""}
     ${n ? "" : `<p class="empty">Nothing found. Try a model like “Camry”, or a problem like “dryer not heating”.</p>`}`;
 }
 

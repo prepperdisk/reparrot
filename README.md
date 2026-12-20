@@ -20,6 +20,7 @@ Find owner's manuals, service guides and how-to videos for automobiles, generato
 | `scripts/import_videos.py` | Loads that CSV into the database (re-runnable) |
 | `api/_sync.py`, `scripts/build_snapshot.py`, `scripts/sync_keygen.py` | Catalog snapshots for Prepper Disk updates |
 | `.github/workflows/nightly-snapshot.yml` | Nightly snapshot build (GitHub Actions) |
+| `.github/workflows/monthly-catalog-refresh.yml` | Monthly re-run of every brand seed against production (secret `DATABASE_URL`) |
 | `public/` | Static frontend (no build step) |
 
 ## Data model
@@ -127,6 +128,13 @@ Pre-load a disk before it ships (skips files already stored; safe to interrupt a
 
 Rough sizes (Dec 2026): all Toyota PDFs ≈ 33 GB (owner's manuals + quick references 2015+ ≈ 21 GB); Honda
 ≈ 11 GB; Chevrolet ≈ 5.3 GB; GMC ≈ 2.5 GB.
+
+## Keeping the site private (pre-launch)
+
+Set `SITE_PASSWORD` on the Render web service to require a password for the whole site (a sign-in page at
+`/login`, remembered for 30 days; 20 tries per address per hour). Remove it to open the site. Changing it signs
+everyone out. `/api/health` and the Prepper Disk sync endpoints stay open so health checks and disks keep
+working; set `DEVICE_IMAGE_KEYS` to require device tokens for sync too.
 
 ## Design document
 
