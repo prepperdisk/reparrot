@@ -116,6 +116,8 @@ async function home() {
     <div class="grid">${cats.map((c) => `<div class="card">
       <h3><a href="#/c/${c.slug}">${esc(c.name)}</a></h3><span class="count">${c.model_count} products${c.video_count ? ` · ${c.video_count} videos` : ""}</span>
       <ul>${c.children.map((k) => `<li><a href="#/c/${k.slug}">${esc(k.name)}</a><span class="count">${countLabel(k)}</span></li>`).join("")}</ul>
+      ${c.slug === "automobiles" && mfrs.length ? `<p class="brands">Brands: ${mfrs.map((m) =>
+        `<a href="#/c/automobiles/${m.slug}">${esc(m.name)}</a>`).join(" · ")}</p>` : ""}
     </div>`).join("")}</div>
     ${vids.length ? `<h2>How-to repair videos <a class="more" href="#/videos">See all ›</a></h2>
     <div class="grid">${vids.map((g) => `<a class="card vtile" href="#/videos/${g.slug}">
@@ -128,22 +130,41 @@ async function home() {
 async function categoryView(slug, filterMake) {
   const c = await api(`/api/categories/${encodeURIComponent(slug)}`);
   document.title = `${c.name} manuals — Reparrot`;
-  const makes = [...new Map(c.models.map((m) => [m.manufacturer_slug, m.manufacturer_name])).entries()];
-  const models = filterMake ? c.models.filter((m) => m.manufacturer_slug === filterMake) : c.models;
+  // Brands in this category, with model counts (models arrive sorted by brand, then model)
+  const makes = [];
+  for (const m of c.models) {
+    const last = makes[makes.length - 1];
+    if (last && last.slug === m.manufacturer_slug) last.n++;
+    else makes.push({ slug: m.manufacturer_slug, name: m.manufacturer_name, n: 1 });
+  }
+  const make = filterMake ? makes.find((b) => b.slug === filterMake) : null;
+  const models = make ? c.models.filter((m) => m.manufacturer_slug === filterMake) : c.models;
   const nVideos = c.videos.reduce((n, g) => n + g.count, 0);
   const videosHtml = nVideos ? `<h2>How-to videos <span class="count">${nVideos}</span></h2>
     ${videoSections(c.videos, { appliancesAsHeadings: c.videos.length > 1 })}${CC_NOTE}` : "";
   const trail = [["#/", "Home"]];
   if (c.parent) trail.push([`#/c/${c.parent.slug}`, c.parent.name]);
-  trail.push([null, c.name]);
-  app.innerHTML = `${crumbs(trail)}<h1>${esc(c.name)}</h1>
-    <p class="sub">${c.models.length} products${makes.length ? ` from ${makes.length} brand${makes.length > 1 ? "s" : ""}` : ""}${nVideos ? ` · ${nVideos} how-to video${nVideos === 1 ? "" : "s"}` : ""}</p>
+  if (make) trail.push([`#/c/${slug}`, c.name], [null, make.name]);
+  else trail.push([null, c.name]);
+  if (make) document.title = `${make.name} ${c.name.toLowerCase()} manuals — Reparrot`;
+  const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  const brandChips = makes.length ? `<h2>Browse by brand</h2><div class="chips brands">
+      ${makes.length > 1 ? `<a class="chip ${make ? "" : "on"}" href="#/c/${slug}">All brands</a>` : ""}
+      ${makes.map((b) => `<a class="chip ${make && b.slug === make.slug ? "on" : ""}" href="#/c/${slug}/${b.slug}">${esc(b.name)}
+        <span class="count">${b.n}</span></a>`).join("")}</div>` : "";
+  // Unfiltered with several brands: one section per brand. Otherwise a single grid.
+  const modelsHtml = !make && makes.length > 1
+    ? `<h2>Models</h2>${makes.map((b) => `<h3 class="brandhead">${esc(b.name)} <span class="count">${plural(b.n, "model")}</span>
+        <a class="more" href="#/c/${slug}/${b.slug}">Only ${esc(b.name)} ›</a></h3>
+        ${modelGrid(c.models.filter((m) => m.manufacturer_slug === b.slug), { showMake: false })}`).join("")}`
+    : `<h2>${make ? `${esc(make.name)} models` : "Models"}</h2>${modelGrid(models, { showMake: !make })}`;
+  app.innerHTML = `${crumbs(trail)}<h1>${make ? `${esc(make.name)} ${esc(c.name)}` : esc(c.name)}</h1>
+    <p class="sub">${make ? plural(make.n, "model")
+      : `${c.models.length} products${makes.length ? ` from ${plural(makes.length, "brand")}` : ""}`}${nVideos ? ` · ${plural(nVideos, "how-to video")}` : ""}</p>
     ${c.children.length ? `<div class="chips">${c.children.map((k) =>
       `<a class="chip" href="#/c/${k.slug}">${esc(k.name)} <span class="count">${countLabel(k)}</span></a>`).join("")}</div>` : ""}
-    ${makes.length > 1 ? `<h2>Brand</h2><div class="chips">
-      <a class="chip ${filterMake ? "" : "on"}" href="#/c/${slug}">All</a>
-      ${makes.map(([s, n]) => `<a class="chip ${s === filterMake ? "on" : ""}" href="#/c/${slug}/${s}">${esc(n)}</a>`).join("")}</div>` : ""}
-    ${c.models.length || !nVideos ? `<h2>Models</h2>${modelGrid(models)}` : ""}
+    ${brandChips}
+    ${c.models.length || !nVideos ? modelsHtml : ""}
     ${videosHtml}`;
 }
 

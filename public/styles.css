@@ -135,3 +135,9 @@ h3.topic { font-size: 15px; margin: 18px 0 10px; color: var(--muted); text-trans
   .navlink { order: 3; }
   h1, .hero h1 { font-size: 26px; }
 }
+
+/* Brand navigation on category pages */
+h3.brandhead { display: flex; align-items: baseline; gap: 10px; margin: 22px 0 10px; font-size: 18px; }
+h3.brandhead .count { font-weight: 400; color: var(--muted); font-size: 14px; }
+h3.brandhead .more { margin-left: auto; font-size: 14px; font-weight: 500; }
+.card p.brands { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
