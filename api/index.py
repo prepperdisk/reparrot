@@ -743,7 +743,7 @@ def _site_noindex(resp):
 def _login_page(error: str = "", status: int = 200):
     page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
-<title>Reparrot — sign in</title><link rel="icon" href="logo.svg">
+<title>Reparrot — sign in</title><link rel="icon" href="logo.svg?v={_asset_version('logo.svg')}">
 <style>
   :root {{ color-scheme: light dark; --bg:#f6f5f1; --card:#fff; --ink:#1b1d1f; --muted:#646a70; --line:#e3e1da;
            --accent:#1f6f5c; --accent-ink:#fff; --err:#b3261e; }}
@@ -762,7 +762,7 @@ def _login_page(error: str = "", status: int = 200):
   .tm {{ font-size:12px; text-align:center; margin-top:6px; }}
 </style></head><body>
 <form method="post" action="login">
-  <div class="brand"><img src="logo.svg" alt="" width="40" height="40"> Reparrot</div>
+  <div class="brand"><img src="logo.svg?v={_asset_version('logo.svg')}" alt="" width="40" height="40"> Reparrot</div>
   <p>This site isn't public yet. Enter the password to continue.</p>
   {f'<p class="err" role="alert">{html.escape(error)}</p>' if error else ""}
   <input type="password" name="password" placeholder="Password" aria-label="Password" autofocus required
@@ -807,10 +807,10 @@ def _asset_version(name: str) -> str:
 
 @lru_cache(maxsize=1)
 def _index_html() -> str:
-    """index.html with app.js and styles.css tagged by content hash. Browsers and Cloudflare may keep those
+    """index.html with app.js, styles.css and the logo tagged by content hash. Browsers and Cloudflare may keep those
     files for hours; a new tag after each change makes them fetch the new copy right away."""
     page = (PUBLIC / "index.html").read_text()
-    for name in ("app.js", "styles.css"):
+    for name in ("app.js", "styles.css", "logo.svg"):
         page = page.replace(f'"{name}"', f'"{name}?v={_asset_version(name)}"')
     return page
 

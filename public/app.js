@@ -7,7 +7,8 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 // Responses are kept for as long as the server says they're fresh (CONFIG.cache_s; 0 on a Prepper Disk),
 // so going back to a page is instant.
-const LOADER = `<div class="loader" role="status"><img src="logo.svg" alt="" width="96" height="96"><span class="shadow"></span><p>Loading…</p></div>`;
+const LOGO = document.querySelector("img.logo")?.getAttribute("src") || "logo.svg";  // version-tagged copy
+const LOADER = `<div class="loader" role="status"><img src="${LOGO}" alt="" width="96" height="96"><span class="shadow"></span><p>Loading…</p></div>`;
 const memo = new Map();
 const STALE = new Error("stale");  // a newer navigation started; this result is no longer wanted
 let navSeq = 0;
