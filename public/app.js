@@ -283,6 +283,10 @@ async function productView(mfr, model, year) {
 const UPLOAD_HINT = {
   audi: { why: "Audi's manual site asks you to pass a security check (a CAPTCHA) and enter your VIN, so Reparrot can't download Audi manuals for you.",
           step: "complete the security check, and enter your car's VIN" },
+  ford: { why: "Ford's website doesn't allow automated downloads, so Reparrot can't download Ford manuals for you.",
+          step: "choose your year and model, and download the PDF" },
+  lincoln: { why: "Lincoln's website doesn't allow automated downloads, so Reparrot can't download Lincoln manuals for you.",
+          step: "choose your year and model, and download the PDF" },
   volkswagen: { why: "Volkswagen only shows its manuals after you enter your car's VIN on vw.com, so Reparrot can't download them for you.",
           step: "enter your car's VIN, and save or print the manual as a PDF" },
 };

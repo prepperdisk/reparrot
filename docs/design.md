@@ -2,7 +2,7 @@
 
 **Manuals, guides and videos to help you repair it.**
 
-Status: living document · Last updated: 2026-12-20 (Chevrolet, GMC, owner uploads, catalog refresh, video look, site password, disk installer, caching, public-domain guides, Hyundai, Kia, Volkswagen) · Source: `docs/design.md` (PDF: `docs/Reparrot-Design.pdf`)
+Status: living document · Last updated: 2026-12-20 (Chevrolet, GMC, owner uploads, catalog refresh, video look, site password, disk installer, caching, public-domain guides, Hyundai, Kia, Volkswagen, Ford, Lincoln) · Source: `docs/design.md` (PDF: `docs/Reparrot-Design.pdf`)
 
 ## 1. Purpose and scope
 
@@ -158,6 +158,12 @@ First run: Hyundai 132 PDFs and 1 link; Kia 54 PDFs and 75 links.
 
 **Volkswagen (`scripts/seed_vw.py`).** Like Audi: VW of America shows manuals (2012 on) only by VIN on
 vw.com, so each model-year links there and disks prompt the owner to upload a copy.
+
+**Ford and Lincoln (`scripts/seed_ford.py`).** Links only, like Audi and VW, for a different reason:
+ford.com, lincoln.com and Ford's document server (fordservicecontent.com) answer automated requests with
+HTTP 403 from their bot protection, even for robots.txt. Each model-year from 2014 (where the sites' pickers
+start) links to the brand's Owner Manuals page, where the owner picks year and model and can download
+the PDF; disks prompt for an upload.
 
 **Public-domain guides (`scripts/seed_public_guides.py`).** A hand-checked list of U.S. Government works,
 organized by topic under one catalog brand, "Guides & Field Manuals". It is marked `public_domain`, which

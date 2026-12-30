@@ -12,6 +12,7 @@ Find owner's manuals, service guides and how-to videos for automobiles, generato
 | `scripts/seed_honda.py` | Same for Honda: **direct PDF links** from the public calls behind Honda's Owner's Manuals page (mygarage.honda.com) |
 | `scripts/seed_hyundai.py`, `scripts/seed_kia.py` | Same for Hyundai and Kia, from the public API behind their U.S. owner's manual sites (`scripts/_hmg_manuals.py`). Hyundai is nearly all **direct PDFs**; newer Kia years are often web pages only (links) |
 | `scripts/seed_vw.py` | Volkswagen models/years from NHTSA; each year (2012+) links to VW's manual site, which needs the VIN (no PDFs) |
+| `scripts/seed_ford.py` | Ford and Lincoln models/years from NHTSA; each year (2014+) links to the brand's Owner Manuals page. ford.com, lincoln.com and Ford's document server refuse automated requests, so no PDFs |
 | `scripts/seed_audi.py` | Audi models/years from NHTSA; each year links to Audi's official manual site (no PDFs; see below) |
 | `scripts/seed_public_guides.py` | Public-domain guides by topic (generator & outage safety, generators & field power, military generator sets, vehicle & engine maintenance) from CPSC, FEMA, CDC, OSHA, the U.S. Army and Navy. A hand-checked list; `--check` tests every link |
 | `scripts/_vehicle_seed.py` | Shared by the vehicle seeders: NHTSA lookup, idempotent writes, link check, snapshot rebuild |
@@ -224,6 +225,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python scripts/seed_kia.py             # Kia manuals (PDFs, or links where Kia only has web pages)
 .venv/bin/python scripts/seed_audi.py            # Audi models/years + links to Audi's manual site
 .venv/bin/python scripts/seed_vw.py              # Volkswagen models/years + links to VW's manual site
+.venv/bin/python scripts/seed_ford.py            # Ford + Lincoln models/years + links to their manual pages
 .venv/bin/python scripts/seed_public_guides.py   # generator safety + military manuals (public domain)
 .venv/bin/python scripts/import_videos.py        # how-to videos from db/seed/cc_repair_videos.csv
 .venv/bin/python api/index.py                    # http://127.0.0.1:5055
